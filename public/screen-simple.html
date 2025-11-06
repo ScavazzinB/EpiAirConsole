@@ -1,0 +1,238 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <title>EpiAirConsole Screen</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      color: white;
+      padding: 2rem;
+      min-height: 100vh;
+    }
+
+    h1 {
+      color: #6366f1;
+      margin-bottom: 2rem;
+    }
+
+    #room-code {
+      background: rgba(99, 102, 241, 0.2);
+      padding: 1.5rem;
+      border-radius: 12px;
+      margin-bottom: 2rem;
+      border: 2px solid #6366f1;
+    }
+
+    #room-code span {
+      font-size: 2rem;
+      font-weight: bold;
+      color: #6366f1;
+      font-family: monospace;
+      letter-spacing: 0.2em;
+    }
+
+    #players {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 1.5rem;
+      border-radius: 12px;
+      margin-bottom: 2rem;
+    }
+
+    .player {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 0.5rem;
+      border-left: 4px solid #10b981;
+    }
+
+    #start-btn {
+      background: #10b981;
+      color: white;
+      border: none;
+      padding: 1rem 2rem;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-bottom: 2rem;
+    }
+
+    #start-btn:disabled {
+      background: #6b7280;
+      cursor: not-allowed;
+    }
+
+    #log {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 1rem;
+      border-radius: 8px;
+      height: 300px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 0.875rem;
+    }
+
+    .log-entry {
+      padding: 0.25rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🎮 EpiAirConsole - Écran Principal</h1>
+
+  <div id="room-code">
+    Code de salle: <span id="code">-</span>
+  </div>
+
+  <div id="players">
+    <h2>Joueurs connectés (<span id="player-count">0</span>)</h2>
+    <div id="players-list">En attente de joueurs...</div>
+  </div>
+
+  <button id="start-btn" disabled onclick="startGame()">🎮 Démarrer la partie</button>
+
+  <div id="log"></div>
+
+  <!-- Include the AirConsole API - IMPORTANT: utiliser // pas https:// -->
+  <script type="text/javascript" src="//www.airconsole.com/api/airconsole-latest.js"></script>
+
+  <script>
+    var airconsole = null;
+    var players = {};
+
+    var init = function() {
+      addLog('[SCREEN] Initialisation...');
+
+      // Init AirConsole
+      airconsole = new AirConsole();
+
+      // Quand AirConsole est prêt
+      airconsole.onReady = function(code) {
+        addLog('[SCREEN] ✅ AirConsole prêt! Code: ' + code);
+        document.getElementById('code').textContent = code;
+
+        // Récupérer les joueurs déjà connectés
+        var connected = airconsole.getControllerDeviceIds();
+        addLog('[SCREEN] Joueurs déjà connectés: ' + connected.length);
+        connected.forEach(function(deviceId) {
+          onPlayerConnect(deviceId);
+        });
+      };
+
+      // Quand un joueur se connecte
+      airconsole.onConnect = function(device_id) {
+        if (device_id !== AirConsole.SCREEN) {
+          onPlayerConnect(device_id);
+        }
+      };
+
+      // Quand un joueur se déconnecte
+      airconsole.onDisconnect = function(device_id) {
+        if (device_id !== AirConsole.SCREEN) {
+          onPlayerDisconnect(device_id);
+        }
+      };
+
+      // Recevoir des messages des controllers
+      airconsole.onMessage = function(from, data) {
+        addLog('[INPUT] Device ' + from + ': ' + JSON.stringify(data));
+
+        // Gérer les inputs
+        if (data.type === 'direction') {
+          addLog('🕹️ ' + getPlayerName(from) + ' → ' + data.value.toUpperCase() + (data.pressed ? ' (pressed)' : ' (released)'));
+        } else if (data.type === 'action') {
+          addLog('🎮 ' + getPlayerName(from) + ' → Bouton ' + data.value.toUpperCase() + (data.pressed ? ' (pressed)' : ' (released)'));
+        }
+      };
+    };
+
+    function onPlayerConnect(deviceId) {
+      var nickname = airconsole.getNickname(deviceId) || 'Joueur ' + deviceId;
+      players[deviceId] = { nickname: nickname, connected: true };
+      addLog('✅ ' + nickname + ' connecté (Device ' + deviceId + ')');
+      updatePlayersList();
+      updateStartButton();
+    }
+
+    function onPlayerDisconnect(deviceId) {
+      var player = players[deviceId];
+      if (player) {
+        addLog('❌ ' + player.nickname + ' déconnecté');
+        delete players[deviceId];
+        updatePlayersList();
+        updateStartButton();
+      }
+    }
+
+    function getPlayerName(deviceId) {
+      return players[deviceId] ? players[deviceId].nickname : 'Device ' + deviceId;
+    }
+
+    function updatePlayersList() {
+      var count = Object.keys(players).length;
+      document.getElementById('player-count').textContent = count;
+
+      var listHtml = '';
+      if (count === 0) {
+        listHtml = 'En attente de joueurs...';
+      } else {
+        Object.keys(players).forEach(function(deviceId) {
+          var player = players[deviceId];
+          listHtml += '<div class="player">🎮 ' + player.nickname + ' (Device ' + deviceId + ')</div>';
+        });
+      }
+      document.getElementById('players-list').innerHTML = listHtml;
+    }
+
+    function updateStartButton() {
+      var count = Object.keys(players).length;
+      document.getElementById('start-btn').disabled = (count < 1);
+    }
+
+    function startGame() {
+      addLog('🎮 PARTIE DÉMARRÉE!');
+
+      // Envoyer un message à tous les controllers
+      Object.keys(players).forEach(function(deviceId) {
+        airconsole.message(parseInt(deviceId), {
+          type: 'game-started',
+          message: 'La partie commence!'
+        });
+      });
+
+      // Masquer le bouton
+      document.getElementById('start-btn').style.display = 'none';
+      addLog('💡 Prêt à charger un mini-jeu...');
+    }
+
+    function addLog(message) {
+      console.log(message);
+      var logDiv = document.getElementById('log');
+      var entry = document.createElement('div');
+      entry.className = 'log-entry';
+      var time = new Date().toLocaleTimeString();
+      entry.textContent = '[' + time + '] ' + message;
+      logDiv.insertBefore(entry, logDiv.firstChild);
+
+      // Garder seulement les 50 derniers
+      while (logDiv.children.length > 50) {
+        logDiv.removeChild(logDiv.lastChild);
+      }
+    }
+
+    // IMPORTANT: Attendre que tout soit chargé
+    window.onload = init;
+  </script>
+</body>
+</html>

@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Controller - Local AirConsole</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+      color: white;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      touch-action: none;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 1rem;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 1rem;
+      text-align: center;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+    }
+
+    #status {
+      background: rgba(255, 255, 255, 0.3);
+      padding: 0.75rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      text-align: center;
+      font-size: 0.9rem;
+    }
+
+    #player-info, #player-count {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 0.75rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+
+    /* Join Section */
+    #join-section {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      padding: 1rem;
+    }
+
+    #join-section input {
+      padding: 1rem;
+      font-size: 1.2rem;
+      border: none;
+      border-radius: 8px;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.2rem;
+    }
+
+    /* State sections */
+    #lobby, #game, #game-over {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* Button styling */
+    button {
+      background: white;
+      color: #f5576c;
+      border: none;
+      padding: 1.5rem;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    button:active {
+      transform: scale(0.95);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Lobby buttons */
+    #btn-ready {
+      background: #ef4444;
+      color: white;
+    }
+
+    #btn-start {
+      background: #10b981;
+      color: white;
+    }
+
+    /* Game buttons */
+    .game-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      flex: 1;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    #btn-left, #btn-right {
+      min-height: 100px;
+    }
+
+    #btn-action {
+      min-height: 120px;
+      background: #f59e0b;
+      color: white;
+    }
+
+    /* Messages */
+    #messages {
+      background: rgba(0, 0, 0, 0.2);
+      padding: 0.75rem;
+      border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 0.8rem;
+    }
+
+    .message {
+      padding: 0.5rem;
+      margin-bottom: 0.25rem;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+    }
+
+    /* ===== GAMEPAD MODE (Landscape) ===== */
+    #gamepad-mode {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      z-index: 1000;
+    }
+
+    .gamepad-container {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto 1fr;
+      gap: 1rem;
+      padding: 1rem;
+    }
+
+    .gamepad-header {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.5rem 1rem;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .gamepad-header .player-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .gamepad-header .player-color-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid white;
+    }
+
+    .gamepad-left {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gamepad-right {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* D-Pad */
+    .dpad-container {
+      position: relative;
+      width: 180px;
+      height: 180px;
+    }
+
+    .dpad {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr;
+      gap: 4px;
+    }
+
+    .dpad-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      transition: all 0.1s;
+      cursor: pointer;
+    }
+
+    .dpad-btn:active {
+      background: rgba(255, 255, 255, 0.4);
+      transform: scale(0.95);
+      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .dpad-btn.pressed {
+      background: #10b981;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.6);
+    }
+
+    .dpad-up { grid-column: 2; grid-row: 1; }
+    .dpad-left { grid-column: 1; grid-row: 2; }
+    .dpad-center {
+      grid-column: 2;
+      grid-row: 2;
+      background: rgba(0, 0, 0, 0.3);
+      border-color: rgba(255, 255, 255, 0.1);
+      pointer-events: none;
+    }
+    .dpad-right { grid-column: 3; grid-row: 2; }
+    .dpad-down { grid-column: 2; grid-row: 3; }
+
+    /* Action Buttons (A/B/X/Y) */
+    .action-buttons {
+      position: relative;
+      width: 180px;
+      height: 180px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr;
+      gap: 4px;
+    }
+
+    .action-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      font-weight: bold;
+      transition: all 0.1s;
+      cursor: pointer;
+    }
+
+    .action-btn:active {
+      transform: scale(0.9);
+      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .action-btn.pressed {
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.6);
+    }
+
+    .btn-y {
+      grid-column: 2;
+      grid-row: 1;
+      background: rgba(251, 191, 36, 0.3);
+      border-color: #fbbf24;
+      color: #fbbf24;
+    }
+    .btn-y.pressed { background: #fbbf24; color: white; }
+
+    .btn-x {
+      grid-column: 1;
+      grid-row: 2;
+      background: rgba(59, 130, 246, 0.3);
+      border-color: #3b82f6;
+      color: #3b82f6;
+    }
+    .btn-x.pressed { background: #3b82f6; color: white; }
+
+    .btn-b {
+      grid-column: 3;
+      grid-row: 2;
+      background: rgba(239, 68, 68, 0.3);
+      border-color: #ef4444;
+      color: #ef4444;
+    }
+    .btn-b.pressed { background: #ef4444; color: white; }
+
+    .btn-a {
+      grid-column: 2;
+      grid-row: 3;
+      background: rgba(16, 185, 129, 0.3);
+      border-color: #10b981;
+      color: #10b981;
+    }
+    .btn-a.pressed { background: #10b981; color: white; }
+
+    /* Shoulder buttons */
+    .shoulder-buttons {
+      position: absolute;
+      top: 0.5rem;
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 1rem;
+    }
+
+    .shoulder-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 8px;
+      padding: 0.5rem 2rem;
+      font-size: 1rem;
+      font-weight: bold;
+      color: white;
+      cursor: pointer;
+      transition: all 0.1s;
+    }
+
+    .shoulder-btn:active {
+      background: rgba(255, 255, 255, 0.4);
+      transform: translateY(2px);
+    }
+
+    .shoulder-btn.pressed {
+      background: #8b5cf6;
+      box-shadow: 0 0 20px rgba(139, 92, 246, 0.6);
+    }
+
+    /* Show gamepad in landscape only */
+    @media (orientation: landscape) and (max-width: 926px) {
+      .container {
+        display: none !important;
+      }
+
+      #gamepad-mode.active {
+        display: block !important;
+      }
+    }
+
+    /* Portrait orientation message for landscape-only mode */
+    .rotate-message {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.95);
+      z-index: 2000;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem;
+    }
+
+    .rotate-message.show {
+      display: flex;
+    }
+
+    .rotate-icon {
+      font-size: 4rem;
+      margin-bottom: 1rem;
+      animation: rotate 2s ease-in-out infinite;
+    }
+
+    @keyframes rotate {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(90deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎮 Controller</h1>
+    <div id="status">Connexion...</div>
+    <div id="player-info"></div>
+    <div id="player-count"></div>
+
+    <!-- JOIN Section -->
+    <div id="join-section">
+      <h2 style="text-align: center;">Rejoindre une partie</h2>
+      <input type="text" id="nickname-input" placeholder="Votre pseudo" maxlength="20" />
+      <input type="text" id="room-code-input" placeholder="CODE SALLE" maxlength="6" />
+      <button id="btn-join">🎮 Rejoindre</button>
+      <div id="messages"></div>
+    </div>
+
+    <!-- LOBBY Section -->
+    <div id="lobby">
+      <button id="btn-ready">⏸ Pas prêt</button>
+      <button id="btn-start">🎮 Démarrer</button>
+      <div id="messages"></div>
+    </div>
+
+    <!-- GAME Section -->
+    <div id="game">
+      <div class="game-controls">
+        <div class="dpad">
+          <button id="btn-left">⬅️ Gauche</button>
+          <button id="btn-right">➡️ Droite</button>
+        </div>
+        <button id="btn-action">🎯 Action</button>
+      </div>
+      <div id="messages"></div>
+    </div>
+
+    <!-- GAME OVER Section -->
+    <div id="game-over">
+      <h2 style="text-align: center; font-size: 2rem;">🏁 Partie terminée</h2>
+      <div id="messages"></div>
+    </div>
+  </div>
+
+  <!-- GAMEPAD MODE (Landscape) -->
+  <div id="gamepad-mode">
+    <div class="gamepad-container">
+      <!-- Header -->
+      <div class="gamepad-header">
+        <div class="player-badge">
+          <div class="player-color-dot" id="gamepad-player-color"></div>
+          <span id="gamepad-player-name">Player</span>
+        </div>
+        <div id="gamepad-status">Connected</div>
+      </div>
+
+      <!-- Left Side: D-Pad -->
+      <div class="gamepad-left">
+        <div class="dpad-container">
+          <div class="dpad">
+            <div class="dpad-btn dpad-up" data-dir="up">▲</div>
+            <div class="dpad-btn dpad-left" data-dir="left">◀</div>
+            <div class="dpad-center"></div>
+            <div class="dpad-btn dpad-right" data-dir="right">▶</div>
+            <div class="dpad-btn dpad-down" data-dir="down">▼</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Side: Action Buttons -->
+      <div class="gamepad-right">
+        <div class="action-buttons">
+          <div class="action-btn btn-y" data-btn="Y">Y</div>
+          <div class="action-btn btn-x" data-btn="X">X</div>
+          <div class="action-btn btn-b" data-btn="B">B</div>
+          <div class="action-btn btn-a" data-btn="A">A</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shoulder Buttons -->
+    <div class="shoulder-buttons">
+      <div class="shoulder-btn" data-btn="L">L</div>
+      <div class="shoulder-btn" data-btn="R">R</div>
+    </div>
+  </div>
+
+  <!-- Rotate Message -->
+  <div class="rotate-message" id="rotate-message">
+    <div class="rotate-icon">📱↻</div>
+    <h2>Tournez votre téléphone</h2>
+    <p>Passez en mode paysage pour utiliser la manette</p>
+  </div>
+
+  <!-- Socket.IO Client -->
+  <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+
+  <!-- App Script -->
+  <script src="controller.js"></script>
+</body>
+</html>

@@ -1,0 +1,379 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Puissance 4 Controller</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: white;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2rem 1rem;
+      touch-action: manipulation;
+    }
+
+    #status {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1.5rem;
+      border-radius: 12px;
+      text-align: center;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    #status h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    #player-color {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      margin: 1rem auto;
+      border: 4px solid white;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    #column-display {
+      font-size: 3rem;
+      font-weight: bold;
+      margin: 1rem 0;
+      text-align: center;
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 400px;
+    }
+
+    .direction-controls {
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+      margin-bottom: 2rem;
+    }
+
+    .btn-direction {
+      background: rgba(255, 255, 255, 0.9);
+      border: none;
+      border-radius: 12px;
+      padding: 1.5rem 2rem;
+      font-size: 2rem;
+      cursor: pointer;
+      transition: all 0.1s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      min-width: 120px;
+      font-weight: bold;
+    }
+
+    .btn-direction:active {
+      background: rgba(255, 255, 255, 0.6);
+      transform: scale(0.95);
+    }
+
+    .btn-action {
+      background: #10b981;
+      color: white;
+      border: none;
+      border-radius: 20px;
+      width: 100%;
+      padding: 2rem;
+      font-size: 2rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.1s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn-action:active {
+      background: #059669;
+      transform: scale(0.98);
+    }
+
+    .btn-action:disabled {
+      background: #6b7280;
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    #waiting-message {
+      text-align: center;
+      padding: 2rem;
+    }
+
+    #waiting-message h2 {
+      font-size: 1.8rem;
+      margin-bottom: 1rem;
+    }
+
+    #waiting-message p {
+      font-size: 1.2rem;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .pulse {
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.5;
+      }
+    }
+
+    .winner-screen {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, #10b981, #059669);
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      z-index: 1000;
+    }
+
+    .winner-screen.show {
+      display: flex;
+    }
+
+    .winner-screen h1 {
+      font-size: 3rem;
+      margin-bottom: 1rem;
+      text-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .loser-screen {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      z-index: 1000;
+    }
+
+    .loser-screen.show {
+      display: flex;
+    }
+
+    .loser-screen h1 {
+      font-size: 2.5rem;
+      margin-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="waiting-screen">
+    <div id="waiting-message" class="pulse">
+      <h2>🎮 Puissance 4</h2>
+      <p>Connexion...</p>
+    </div>
+  </div>
+
+  <div id="game-screen" style="display: none;">
+    <div id="status">
+      <h2 id="status-text">En attente...</h2>
+      <div id="player-color"></div>
+      <p id="status-info"></p>
+    </div>
+
+    <div class="controls">
+      <div id="column-display">3</div>
+
+      <div class="direction-controls">
+        <button class="btn-direction" id="btn-left">← Gauche</button>
+        <button class="btn-direction" id="btn-right">Droite →</button>
+      </div>
+
+      <button class="btn-action" id="btn-drop">
+        🎯 Placer le jeton
+      </button>
+    </div>
+  </div>
+
+  <div id="winner-screen" class="winner-screen">
+    <h1>🎉 VICTOIRE! 🎉</h1>
+    <p style="font-size: 1.5rem;">Vous avez gagné!</p>
+  </div>
+
+  <div id="loser-screen" class="loser-screen">
+    <h1>😔 Défaite</h1>
+    <p style="font-size: 1.2rem;">Vous avez perdu...</p>
+  </div>
+
+  <script type="text/javascript" src="//www.airconsole.com/api/airconsole-1.9.0.js"></script>
+
+  <script>
+    var airconsole = null;
+    var myColor = null;
+    var currentColumn = 3;
+    var isMyTurn = false;
+
+    var init = function() {
+      console.log('[CONTROLLER] Initialisation Puissance 4...');
+
+      airconsole = new AirConsole({
+        orientation: AirConsole.ORIENTATION_PORTRAIT
+      });
+
+      airconsole.onReady = function() {
+        console.log('[CONTROLLER] ✅ Connecté! Device ID:', airconsole.device_id);
+        document.getElementById('waiting-message').innerHTML =
+          '<h2>✅ Connecté!</h2>' +
+          '<p>En attente du début de la partie...</p>';
+      };
+
+      airconsole.onMessage = function(from, data) {
+        console.log('[CONTROLLER] Message reçu:', data);
+        handleMessage(data);
+      };
+
+      airconsole.onDisconnect = function() {
+        console.log('[CONTROLLER] Déconnecté');
+        document.getElementById('waiting-screen').style.display = 'block';
+        document.getElementById('game-screen').style.display = 'none';
+        document.getElementById('waiting-message').innerHTML =
+          '<h2>❌ Déconnecté</h2>' +
+          '<p>Reconnexion...</p>';
+      };
+    };
+
+    function handleMessage(data) {
+      if (data.type === 'game-started') {
+        console.log('[CONTROLLER] Partie démarrée!');
+        myColor = data.color;
+        document.getElementById('player-color').style.background = myColor;
+        document.getElementById('waiting-screen').style.display = 'none';
+        document.getElementById('game-screen').style.display = 'flex';
+        document.getElementById('status-text').textContent = 'En attente...';
+        document.getElementById('status-info').textContent = 'C\'est bientôt votre tour';
+        setupButtons();
+        isMyTurn = false;
+        updateUI();
+      } else if (data.type === 'your-turn') {
+        console.log('[CONTROLLER] C\'est mon tour!');
+        isMyTurn = true;
+        currentColumn = data.column || 3;
+        document.getElementById('status-text').textContent = '🎮 À VOTRE TOUR!';
+        document.getElementById('status-info').textContent = 'Choisissez une colonne';
+        document.getElementById('column-display').textContent = currentColumn;
+        updateUI();
+      } else if (data.type === 'game-finished') {
+        console.log('[CONTROLLER] Partie terminée!');
+        isMyTurn = false;
+        if (data.winner == airconsole.device_id) {
+          document.getElementById('winner-screen').classList.add('show');
+        } else if (data.winner !== null) {
+          document.getElementById('loser-screen').classList.add('show');
+        } else {
+          document.getElementById('status-text').textContent = '🤝 Match nul!';
+        }
+        updateUI();
+      } else if (data.type === 'game-won') {
+        document.getElementById('winner-screen').classList.add('show');
+      } else if (data.type === 'game-reset') {
+        console.log('[CONTROLLER] Partie réinitialisée');
+        document.getElementById('winner-screen').classList.remove('show');
+        document.getElementById('loser-screen').classList.remove('show');
+        document.getElementById('game-screen').style.display = 'none';
+        document.getElementById('waiting-screen').style.display = 'block';
+        document.getElementById('waiting-message').innerHTML =
+          '<h2>✅ Connecté!</h2>' +
+          '<p>En attente du début de la partie...</p>';
+        isMyTurn = false;
+      }
+    }
+
+    function setupButtons() {
+      console.log('[CONTROLLER] Setup des boutons');
+
+      var btnLeft = document.getElementById('btn-left');
+      var btnRight = document.getElementById('btn-right');
+      var btnDrop = document.getElementById('btn-drop');
+
+      // Bouton gauche
+      ['touchstart', 'mousedown'].forEach(function(event) {
+        btnLeft.addEventListener(event, function(e) {
+          e.preventDefault();
+          if (!isMyTurn) return;
+          currentColumn = Math.max(0, currentColumn - 1);
+          document.getElementById('column-display').textContent = currentColumn;
+          sendInput('direction', 'left', true);
+        });
+      });
+
+      // Bouton droite
+      ['touchstart', 'mousedown'].forEach(function(event) {
+        btnRight.addEventListener(event, function(e) {
+          e.preventDefault();
+          if (!isMyTurn) return;
+          currentColumn = Math.min(6, currentColumn + 1);
+          document.getElementById('column-display').textContent = currentColumn;
+          sendInput('direction', 'right', true);
+        });
+      });
+
+      // Bouton placer
+      ['touchstart', 'mousedown'].forEach(function(event) {
+        btnDrop.addEventListener(event, function(e) {
+          e.preventDefault();
+          if (!isMyTurn) return;
+          sendInput('action', 'a', true);
+          isMyTurn = false;
+          document.getElementById('status-text').textContent = 'En attente...';
+          document.getElementById('status-info').textContent = 'Tour de l\'adversaire';
+          updateUI();
+        });
+      });
+    }
+
+    function updateUI() {
+      var btnDrop = document.getElementById('btn-drop');
+      if (btnDrop) {
+        btnDrop.disabled = !isMyTurn;
+      }
+    }
+
+    function sendInput(type, value, pressed) {
+      if (airconsole) {
+        var message = {
+          type: type,
+          value: value,
+          pressed: pressed
+        };
+        console.log('[CONTROLLER] Envoi:', message);
+        airconsole.message(AirConsole.SCREEN, message);
+      }
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>

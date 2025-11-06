@@ -1,0 +1,231 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>EpiAirConsole Controller</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: white;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 1rem;
+      touch-action: manipulation;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    #status {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1rem;
+      border-radius: 12px;
+      margin-bottom: 2rem;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.5rem;
+      margin: 2rem auto;
+      max-width: 250px;
+    }
+
+    .btn {
+      background: rgba(255, 255, 255, 0.9);
+      border: none;
+      border-radius: 12px;
+      padding: 2rem;
+      font-size: 1.5rem;
+      cursor: pointer;
+      transition: all 0.1s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn:active {
+      background: rgba(255, 255, 255, 0.6);
+      transform: scale(0.95);
+    }
+
+    .btn-up { grid-column: 2; }
+    .btn-left { grid-column: 1; grid-row: 2; }
+    .btn-center { grid-column: 2; grid-row: 2; background: rgba(255, 255, 255, 0.3); }
+    .btn-right { grid-column: 3; grid-row: 2; }
+    .btn-down { grid-column: 2; grid-row: 3; }
+
+    .action-buttons {
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+      margin-top: 2rem;
+    }
+
+    .btn-action {
+      background: #10b981;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 80px;
+      height: 80px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.1s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-action:active {
+      background: #059669;
+      transform: scale(0.95);
+    }
+
+    .btn-action.secondary {
+      background: #ef4444;
+    }
+
+    .btn-action.secondary:active {
+      background: #dc2626;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🎮 Manette EpiAirConsole</h1>
+  <div id="status">Connexion...</div>
+
+  <div class="dpad">
+    <button class="btn btn-up" id="btn-up">↑</button>
+    <button class="btn btn-left" id="btn-left">←</button>
+    <button class="btn btn-center"></button>
+    <button class="btn btn-right" id="btn-right">→</button>
+    <button class="btn btn-down" id="btn-down">↓</button>
+  </div>
+
+  <div class="action-buttons">
+    <button class="btn-action" id="btn-a">A</button>
+    <button class="btn-action secondary" id="btn-b">B</button>
+  </div>
+
+  <!-- Include the AirConsole API - IMPORTANT: utiliser // pas https:// -->
+  <script type="text/javascript" src="//www.airconsole.com/api/airconsole-latest.js"></script>
+
+  <script>
+    var airconsole = null;
+
+    var init = function() {
+      console.log('[CONTROLLER] Initialisation...');
+
+      // Init the AirConsole object avec orientation portrait
+      airconsole = new AirConsole({
+        orientation: AirConsole.ORIENTATION_PORTRAIT
+      });
+
+      // Quand AirConsole est prêt
+      airconsole.onReady = function() {
+        console.log('[CONTROLLER] ✅ onReady - Connecté! Device ID:', airconsole.device_id);
+        document.getElementById('status').textContent = '✅ Connecté!';
+        setupButtons();
+      };
+
+      // Recevoir des messages du screen
+      airconsole.onMessage = function(from, data) {
+        console.log('[CONTROLLER] Message reçu:', data);
+        if (data.type === 'game-started') {
+          document.getElementById('status').textContent = '🎮 Partie en cours!';
+        }
+      };
+
+      airconsole.onDisconnect = function() {
+        console.log('[CONTROLLER] Déconnecté');
+        document.getElementById('status').textContent = '❌ Déconnecté';
+      };
+    };
+
+    function setupButtons() {
+      console.log('[CONTROLLER] Setup des boutons');
+
+      // Direction buttons
+      ['up', 'down', 'left', 'right'].forEach(function(dir) {
+        var btn = document.getElementById('btn-' + dir);
+
+        // Touch events (mobile)
+        btn.addEventListener('touchstart', function(e) {
+          e.preventDefault();
+          sendInput('direction', dir, true);
+        });
+
+        btn.addEventListener('touchend', function(e) {
+          e.preventDefault();
+          sendInput('direction', dir, false);
+        });
+
+        // Mouse events (simulateur)
+        btn.addEventListener('mousedown', function(e) {
+          e.preventDefault();
+          sendInput('direction', dir, true);
+        });
+
+        btn.addEventListener('mouseup', function(e) {
+          e.preventDefault();
+          sendInput('direction', dir, false);
+        });
+      });
+
+      // Action buttons
+      ['a', 'b'].forEach(function(action) {
+        var btn = document.getElementById('btn-' + action);
+
+        btn.addEventListener('touchstart', function(e) {
+          e.preventDefault();
+          sendInput('action', action, true);
+        });
+
+        btn.addEventListener('touchend', function(e) {
+          e.preventDefault();
+          sendInput('action', action, false);
+        });
+
+        btn.addEventListener('mousedown', function(e) {
+          e.preventDefault();
+          sendInput('action', action, true);
+        });
+
+        btn.addEventListener('mouseup', function(e) {
+          e.preventDefault();
+          sendInput('action', action, false);
+        });
+      });
+    }
+
+    function sendInput(type, value, pressed) {
+      if (airconsole) {
+        var message = {
+          type: type,
+          value: value,
+          pressed: pressed
+        };
+        console.log('[CONTROLLER] Envoi:', message);
+        airconsole.message(AirConsole.SCREEN, message);
+      }
+    }
+
+    // IMPORTANT: Attendre que tout soit chargé
+    window.onload = init;
+  </script>
+</body>
+</html>

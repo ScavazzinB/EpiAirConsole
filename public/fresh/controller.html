@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>AirConsole Controller</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      touch-action: manipulation;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 1rem;
+      text-align: center;
+    }
+
+    #status {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 2rem;
+      text-align: center;
+    }
+
+    button {
+      background: white;
+      color: #667eea;
+      border: none;
+      padding: 1.5rem 3rem;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:active {
+      transform: scale(0.95);
+      background: #e0e0e0;
+    }
+
+    #messages {
+      margin-top: 2rem;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 1rem;
+      border-radius: 8px;
+      min-width: 250px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    .message {
+      padding: 0.5rem;
+      margin: 0.25rem 0;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎮 Controller</h1>
+  <div id="status">Connecting...</div>
+
+  <button id="btn-msg">Send Message</button>
+
+  <div id="messages"></div>
+
+  <!-- Include AirConsole API -->
+  <script type="text/javascript" src="//www.airconsole.com/api/airconsole-1.9.0.js"></script>
+
+  <script type="text/javascript">
+    var airconsole = new AirConsole({ orientation: AirConsole.ORIENTATION_PORTRAIT });
+
+    // Called when AirConsole is ready
+    airconsole.onReady = function() {
+      console.log('[CONTROLLER] AirConsole ready! Device ID:', airconsole.device_id);
+      document.getElementById('status').textContent = '✅ Connected!';
+    };
+
+    // Send message when button is clicked
+    document.getElementById('btn-msg').addEventListener("click", function() {
+      console.log('[CONTROLLER] Sending message to screen');
+      airconsole.message(AirConsole.SCREEN, "How are you?");
+
+      // Show feedback
+      var info = document.createElement('div');
+      info.className = 'message';
+      info.innerHTML = '📤 Sent: "How are you?"';
+      document.getElementById('messages').appendChild(info);
+    });
+
+    // Called when a message is received
+    airconsole.onMessage = function(from, data) {
+      console.log('[CONTROLLER] Message from device ' + from + ':', data);
+
+      // Display the message
+      var info = document.createElement('div');
+      info.className = 'message';
+      info.innerHTML = '📥 Received: "' + data + '"';
+      document.getElementById('messages').appendChild(info);
+    };
+
+    // Called when disconnected
+    airconsole.onDisconnect = function() {
+      console.log('[CONTROLLER] Disconnected');
+      document.getElementById('status').textContent = '❌ Disconnected';
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirConsole Screen - Vite</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 3rem;
+      margin-bottom: 2rem;
+      text-align: center;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+    }
+
+    h2 {
+      font-size: 2rem;
+      margin-bottom: 1.5rem;
+    }
+
+    #status {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1.5rem;
+      border-radius: 12px;
+      margin-bottom: 2rem;
+      text-align: center;
+      font-size: 1.2rem;
+    }
+
+    /* State sections */
+    #lobby, #game, #game-over {
+      display: none;
+    }
+
+    /* Lobby Section */
+    #lobby {
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    #players {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2rem;
+      border-radius: 12px;
+    }
+
+    #players h2 {
+      margin-bottom: 1rem;
+    }
+
+    .player {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .player-color {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 2px solid white;
+    }
+
+    #start-btn {
+      display: none;
+      background: #10b981;
+      color: white;
+      border: none;
+      padding: 1.5rem 3rem;
+      font-size: 1.5rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      margin: 2rem auto;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s;
+    }
+
+    #start-btn:hover {
+      transform: scale(1.05);
+    }
+
+    /* Game Section */
+    #game {
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+    }
+
+    .game-area {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3rem;
+      border-radius: 12px;
+      min-height: 400px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+    }
+
+    /* Game Over Section */
+    #game-over {
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+      text-align: center;
+    }
+
+    .game-over-content {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3rem;
+      border-radius: 12px;
+    }
+
+    /* Messages (Debug Log) */
+    #messages {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 1.5rem;
+      border-radius: 12px;
+      max-height: 300px;
+      overflow-y: auto;
+      margin-top: 2rem;
+    }
+
+    #messages h3 {
+      margin-bottom: 1rem;
+      font-size: 1.2rem;
+    }
+
+    .message {
+      padding: 0.75rem;
+      margin-bottom: 0.5rem;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      border-left: 4px solid #10b981;
+      font-size: 0.9rem;
+    }
+
+    .message-time {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-right: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎮 AirConsole Screen</h1>
+
+    <div id="status">Connexion à AirConsole...</div>
+
+    <!-- LOBBY Section -->
+    <div id="lobby">
+      <div id="players">
+        <h2>Joueurs connectés (<span id="player-count">0</span>)</h2>
+        <div id="players-list">En attente de joueurs...</div>
+      </div>
+      <button id="start-btn">🎮 Démarrer le jeu</button>
+    </div>
+
+    <!-- GAME Section -->
+    <div id="game">
+      <h2>🎮 Partie en cours</h2>
+      <div class="game-area">
+        <p>La logique du jeu sera implémentée ici</p>
+      </div>
+    </div>
+
+    <!-- GAME OVER Section -->
+    <div id="game-over">
+      <div class="game-over-content">
+        <h2>🏁 Partie terminée</h2>
+        <p>Résultats de la partie</p>
+      </div>
+    </div>
+
+    <!-- Debug Messages -->
+    <div id="messages">
+      <h3>📋 Log</h3>
+    </div>
+  </div>
+
+  <!-- AirConsole SDK -->
+  <script src="//www.airconsole.com/api/airconsole-1.9.0.js"></script>
+
+  <!-- App Script -->
+  <script type="module" src="/src/screen.ts"></script>
+</body>
+</html>

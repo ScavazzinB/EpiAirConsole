@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>EpiAirConsole - Manette</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+            touch-action: manipulation;
+            /* IMPORTANT: S'assurer que le contenu est visible */
+            opacity: 1 !important;
+            visibility: visible !important;
+        }
+
+        .controller-container {
+            text-align: center;
+            max-width: 400px;
+            width: 100%;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .status {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 1rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+        }
+
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
+            margin: 2rem auto;
+            max-width: 250px;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.9);
+            border: none;
+            border-radius: 12px;
+            padding: 2rem;
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: all 0.1s;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .btn:active {
+            background: rgba(255, 255, 255, 0.6);
+            transform: scale(0.95);
+        }
+
+        .btn-up { grid-column: 2; }
+        .btn-left { grid-column: 1; grid-row: 2; }
+        .btn-center { grid-column: 2; grid-row: 2; background: rgba(255, 255, 255, 0.3); }
+        .btn-right { grid-column: 3; grid-row: 2; }
+        .btn-down { grid-column: 2; grid-row: 3; }
+
+        .action-buttons {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            margin-top: 2rem;
+        }
+
+        .btn-action {
+            background: #10b981;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 80px;
+            height: 80px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.1s;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .btn-action:active {
+            background: #059669;
+            transform: scale(0.95);
+        }
+
+        .btn-action.secondary {
+            background: #ef4444;
+        }
+
+        .btn-action.secondary:active {
+            background: #dc2626;
+        }
+    </style>
+</head>
+<body>
+    <div class="controller-container">
+        <h1>🎮 Manette EpiAirConsole</h1>
+        <div class="status">
+            <p id="status">Connexion...</p>
+        </div>
+
+        <div class="dpad">
+            <button class="btn btn-up" data-direction="up">↑</button>
+            <button class="btn btn-left" data-direction="left">←</button>
+            <button class="btn btn-center"></button>
+            <button class="btn btn-right" data-direction="right">→</button>
+            <button class="btn btn-down" data-direction="down">↓</button>
+        </div>
+
+        <div class="action-buttons">
+            <button class="btn-action" data-action="a">A</button>
+            <button class="btn-action secondary" data-action="b">B</button>
+        </div>
+    </div>
+
+    <!-- SDK AirConsole -->
+    <script type="text/javascript" src="https://www.airconsole.com/api/airconsole-latest.js"></script>
+    <script>
+        class Controller {
+            constructor() {
+                this.airconsole = null;
+                this.init();
+            }
+
+            init() {
+                console.log('[CONTROLLER] Initialisation...');
+                if (typeof AirConsole !== 'undefined') {
+                    // IMPORTANT: Spécifier l'orientation pour mobile
+                    this.airconsole = new AirConsole({ orientation: AirConsole.ORIENTATION_PORTRAIT });
+                    console.log('[CONTROLLER] AirConsole créé');
+                    this.setupEventHandlers();
+                } else {
+                    console.error('[CONTROLLER] SDK AirConsole non trouvé');
+                    this.updateStatus('Erreur: SDK non chargé');
+                }
+            }
+
+            setupEventHandlers() {
+                // IMPORTANT: onReady est appelé quand la connexion est établie
+                this.airconsole.onReady = () => {
+                    console.log('[CONTROLLER] ✅ onReady appelé - Connexion établie!');
+                    this.updateStatus('✅ Connecté!');
+
+                    // S'assurer que le body est bien visible
+                    document.body.style.opacity = '1';
+                    document.body.style.visibility = 'visible';
+
+                    // Initialiser les boutons APRÈS la connexion
+                    this.setupButtons();
+                };
+
+                this.airconsole.onDisconnect = () => {
+                    console.log('[CONTROLLER] Déconnecté');
+                    this.updateStatus('❌ Déconnecté');
+                };
+
+                // Recevoir des messages de l'écran
+                this.airconsole.onMessage = (from, data) => {
+                    console.log('[CONTROLLER] Message reçu:', data);
+                    if (data.type === 'game-started') {
+                        this.updateStatus('🎮 Partie en cours!');
+                    }
+                };
+
+                console.log('[CONTROLLER] Event handlers configurés');
+            }
+
+            setupButtons() {
+                console.log('[CONTROLLER] Initialisation des boutons');
+
+                // Direction buttons
+                document.querySelectorAll('[data-direction]').forEach(btn => {
+                    // Support touch ET click (pour simulateur)
+                    btn.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        const direction = btn.dataset.direction;
+                        this.sendMessage({ type: 'direction', direction, pressed: true });
+                        btn.style.opacity = '0.6';
+                    });
+
+                    btn.addEventListener('touchend', (e) => {
+                        e.preventDefault();
+                        const direction = btn.dataset.direction;
+                        this.sendMessage({ type: 'direction', direction, pressed: false });
+                        btn.style.opacity = '1';
+                    });
+
+                    // Pour le simulateur (souris)
+                    btn.addEventListener('mousedown', (e) => {
+                        e.preventDefault();
+                        const direction = btn.dataset.direction;
+                        this.sendMessage({ type: 'direction', direction, pressed: true });
+                        btn.style.opacity = '0.6';
+                    });
+
+                    btn.addEventListener('mouseup', (e) => {
+                        e.preventDefault();
+                        const direction = btn.dataset.direction;
+                        this.sendMessage({ type: 'direction', direction, pressed: false });
+                        btn.style.opacity = '1';
+                    });
+                });
+
+                // Action buttons
+                document.querySelectorAll('[data-action]').forEach(btn => {
+                    btn.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        const action = btn.dataset.action;
+                        this.sendMessage({ type: 'action', action, pressed: true });
+                        btn.style.opacity = '0.6';
+                    });
+
+                    btn.addEventListener('touchend', (e) => {
+                        e.preventDefault();
+                        const action = btn.dataset.action;
+                        this.sendMessage({ type: 'action', action, pressed: false });
+                        btn.style.opacity = '1';
+                    });
+
+                    // Pour le simulateur
+                    btn.addEventListener('mousedown', (e) => {
+                        e.preventDefault();
+                        const action = btn.dataset.action;
+                        this.sendMessage({ type: 'action', action, pressed: true });
+                        btn.style.opacity = '0.6';
+                    });
+
+                    btn.addEventListener('mouseup', (e) => {
+                        e.preventDefault();
+                        const action = btn.dataset.action;
+                        this.sendMessage({ type: 'action', action, pressed: false });
+                        btn.style.opacity = '1';
+                    });
+                });
+
+                console.log('[CONTROLLER] Boutons initialisés');
+            }
+
+            sendMessage(data) {
+                if (this.airconsole) {
+                    console.log('[CONTROLLER] Envoi message:', data);
+                    this.airconsole.message(AirConsole.SCREEN, data);
+                } else {
+                    console.error('[CONTROLLER] AirConsole non initialisé');
+                }
+            }
+
+            updateStatus(message) {
+                const statusEl = document.getElementById('status');
+                if (statusEl) {
+                    statusEl.textContent = message;
+                }
+                console.log('[CONTROLLER] Status:', message);
+            }
+        }
+
+        // Attendre que le DOM soit chargé
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                console.log('[CONTROLLER] DOM ready, initialisation...');
+                new Controller();
+            });
+        } else {
+            console.log('[CONTROLLER] DOM already ready, initialisation...');
+            new Controller();
+        }
+    </script>
+</body>
+</html>

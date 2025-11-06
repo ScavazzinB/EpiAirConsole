@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Screen - Local AirConsole</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 3rem;
+      margin-bottom: 2rem;
+      text-align: center;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+    }
+
+    h2 {
+      font-size: 2rem;
+      margin-bottom: 1.5rem;
+    }
+
+    #status {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1.5rem;
+      border-radius: 12px;
+      margin-bottom: 2rem;
+      text-align: center;
+      font-size: 1.2rem;
+    }
+
+    #room-code {
+      background: rgba(255, 255, 255, 0.3);
+      padding: 2rem;
+      border-radius: 12px;
+      margin-bottom: 2rem;
+      text-align: center;
+    }
+
+    #room-code h2 {
+      margin-bottom: 1rem;
+      font-size: 1.5rem;
+    }
+
+    .code-display {
+      font-size: 4rem;
+      font-weight: bold;
+      letter-spacing: 0.5rem;
+      font-family: 'Courier New', monospace;
+      text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    /* State sections */
+    #lobby {
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    #game, #game-over {
+      display: none;
+    }
+
+    /* Show sections based on body data-state */
+    body[data-state="lobby"] #lobby {
+      display: flex !important;
+    }
+
+    body[data-state="lobby"] #game,
+    body[data-state="lobby"] #game-over {
+      display: none !important;
+    }
+
+    body[data-state="playing"] #lobby,
+    body[data-state="playing"] #game-over {
+      display: none !important;
+    }
+
+    body[data-state="playing"] #game {
+      display: flex !important;
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+    }
+
+    body[data-state="game-over"] #lobby,
+    body[data-state="game-over"] #game {
+      display: none !important;
+    }
+
+    body[data-state="game-over"] #game-over {
+      display: flex !important;
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+      text-align: center;
+    }
+
+    #players {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2rem;
+      border-radius: 12px;
+    }
+
+    #players h2 {
+      margin-bottom: 1rem;
+    }
+
+    .player {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .player-color {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 2px solid white;
+    }
+
+    #start-btn {
+      display: none;
+      background: #10b981;
+      color: white;
+      border: none;
+      padding: 1.5rem 3rem;
+      font-size: 1.5rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      margin: 2rem auto;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s;
+    }
+
+    #start-btn:hover {
+      transform: scale(1.05);
+    }
+
+    /* Game Catalog */
+    #game-catalog {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 1.5rem;
+      border-radius: 12px;
+      overflow-y: auto;
+    }
+
+    #game-catalog h2 {
+      margin-bottom: 1rem;
+      font-size: 1.5rem;
+    }
+
+    #games-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.5rem;
+      padding: 1rem 0;
+    }
+
+    @media (max-width: 900px) {
+      #games-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .game-card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.15);
+      border: 3px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      padding: 1.5rem;
+      cursor: pointer;
+      transition: all 0.3s;
+      min-height: 180px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .game-card:hover {
+      background: rgba(255, 255, 255, 0.25);
+      transform: translateY(-4px);
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+    }
+
+    .game-card.selected {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.2);
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+    }
+
+    .game-icon {
+      font-size: 3rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .game-title {
+      font-size: 1.1rem;
+      font-weight: bold;
+      margin-bottom: 0.5rem;
+    }
+
+    .game-players {
+      font-size: 0.9rem;
+      opacity: 0.8;
+    }
+
+    .game-status {
+      margin-top: 0.5rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 12px;
+      font-size: 0.8rem;
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .game-status.coming-soon {
+      background: rgba(251, 191, 36, 0.3);
+      color: #fbbf24;
+    }
+
+    .game-status.available {
+      background: rgba(16, 185, 129, 0.3);
+      color: #10b981;
+    }
+
+    /* Player Cursors on games */
+    .player-cursors {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      display: flex;
+      gap: 0.25rem;
+    }
+
+    .player-cursor {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid white;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+    }
+
+    .empty-catalog {
+      text-align: center;
+      padding: 3rem;
+      opacity: 0.6;
+    }
+
+    .empty-catalog-icon {
+      font-size: 4rem;
+      margin-bottom: 1rem;
+    }
+
+    /* Game Section */
+    #game {
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+    }
+
+    .game-area {
+      background: rgba(0, 0, 0, 0.5);
+      padding: 2rem;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    #game-canvas {
+      background: #000;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      border-radius: 8px;
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+    }
+
+    #game-info {
+      display: flex;
+      gap: 3rem;
+      font-size: 1.5rem;
+      font-weight: bold;
+      color: white;
+    }
+
+    /* Game Over Section */
+    #game-over {
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+      text-align: center;
+    }
+
+    .game-over-content {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3rem;
+      border-radius: 12px;
+    }
+
+    /* Messages (Debug Log) */
+    #messages {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 1.5rem;
+      border-radius: 12px;
+      max-height: 300px;
+      overflow-y: auto;
+      margin-top: 2rem;
+    }
+
+    #messages h3 {
+      margin-bottom: 1rem;
+      font-size: 1.2rem;
+    }
+
+    .message {
+      padding: 0.75rem;
+      margin-bottom: 0.5rem;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      border-left: 4px solid #10b981;
+      font-size: 0.9rem;
+    }
+
+    .message-time {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-right: 0.5rem;
+    }
+  </style>
+</head>
+<body data-state="lobby">
+  <div class="container">
+    <h1>🎮 Local AirConsole - Screen</h1>
+
+    <div id="status">Connexion au serveur...</div>
+
+    <div id="room-code" style="display: none;">
+      <h2>Code de salle :</h2>
+      <div class="code-display" id="code-display">------</div>
+      <p style="margin-top: 1rem; opacity: 0.9;">Scannez ou entrez ce code sur votre smartphone</p>
+    </div>
+
+    <!-- LOBBY Section -->
+    <div id="lobby">
+      <div style="display: grid; grid-template-columns: 300px 1fr; gap: 2rem; height: 500px;">
+        <!-- Left: Players -->
+        <div id="players">
+          <h2>Joueurs (<span id="player-count">0</span>/4)</h2>
+          <div id="players-list">En attente de joueurs...</div>
+        </div>
+
+        <!-- Right: Game Catalog -->
+        <div id="game-catalog">
+          <h2>📚 Bibliothèque de jeux</h2>
+          <div id="games-grid">
+            <!-- Static games for testing -->
+            <div class="game-card" data-game-index="0" data-game-id="space-invaders">
+              <div class="player-cursors" id="cursors-0"></div>
+              <div class="game-icon">👾</div>
+              <div class="game-title">Space Invaders</div>
+              <div class="game-players">1-4 joueurs</div>
+              <div class="game-status available">✅ Disponible</div>
+            </div>
+            <div class="game-card" data-game-index="1" data-game-id="pong">
+              <div class="player-cursors" id="cursors-1"></div>
+              <div class="game-icon">🏓</div>
+              <div class="game-title">Pong</div>
+              <div class="game-players">2 joueurs</div>
+              <div class="game-status coming-soon">Bientôt disponible</div>
+            </div>
+            <div class="game-card" data-game-index="2" data-game-id="puissance4">
+              <div class="player-cursors" id="cursors-2"></div>
+              <div class="game-icon">🔴</div>
+              <div class="game-title">Puissance 4</div>
+              <div class="game-players">2 joueurs</div>
+              <div class="game-status coming-soon">Bientôt disponible</div>
+            </div>
+            <div class="game-card" data-game-index="3" data-game-id="racing">
+              <div class="player-cursors" id="cursors-3"></div>
+              <div class="game-icon">🏎️</div>
+              <div class="game-title">Course</div>
+              <div class="game-players">2-4 joueurs</div>
+              <div class="game-status coming-soon">Bientôt disponible</div>
+            </div>
+            <div class="game-card" data-game-index="4" data-game-id="platformer">
+              <div class="player-cursors" id="cursors-4"></div>
+              <div class="game-icon">🦘</div>
+              <div class="game-title">Platformer</div>
+              <div class="game-players">1-4 joueurs</div>
+              <div class="game-status coming-soon">Bientôt disponible</div>
+            </div>
+            <div class="game-card" data-game-index="5" data-game-id="battle">
+              <div class="player-cursors" id="cursors-5"></div>
+              <div class="game-icon">⚔️</div>
+              <div class="game-title">Combat</div>
+              <div class="game-players">2-4 joueurs</div>
+              <div class="game-status coming-soon">Bientôt disponible</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button id="start-btn">🎮 Démarrer le jeu sélectionné</button>
+    </div>
+
+    <!-- GAME Section -->
+    <div id="game">
+      <h2 id="game-title">🎮 Partie en cours</h2>
+      <div class="game-area">
+        <canvas id="game-canvas" width="800" height="600"></canvas>
+        <div id="game-info">
+          <div>Score: <span id="game-score">0</span></div>
+          <div>Vies: <span id="game-lives">3</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER Section -->
+    <div id="game-over">
+      <div class="game-over-content">
+        <h2>🏁 Partie terminée</h2>
+        <p>Résultats de la partie</p>
+      </div>
+    </div>
+
+    <!-- Debug Messages -->
+    <div id="messages">
+      <h3>📋 Log</h3>
+    </div>
+  </div>
+
+  <!-- Socket.IO Client -->
+  <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+
+  <!-- App Script -->
+  <script src="screen.js"></script>
+</body>
+</html>

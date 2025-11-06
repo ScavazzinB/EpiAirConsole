@@ -1,0 +1,44 @@
+{
+  "name": "epi-airconsole",
+  "version": "1.0.0",
+  "description": "AirConsole adaptation with multiplayer mini-games",
+  "main": "src/server/index.ts",
+  "scripts": {
+    "dev": "npm run copy:controller && concurrently \"npm run dev:client\" \"npm run dev:server\"",
+    "dev:client": "npm run copy:controller && webpack serve --mode development --config webpack.config.js",
+    "dev:server": "nodemon --watch src/server --exec ts-node src/server/index.ts",
+    "build": "npm run copy:controller && webpack --mode production",
+    "copy:controller": "mkdir -p public && cp src/client/controller.html public/controller.html && cp public/index.html public/screen.html",
+    "start": "node dist/server/index.js",
+    "test": "jest"
+  },
+  "keywords": [
+    "airconsole",
+    "multiplayer",
+    "games"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.0.3",
+    "express": "^4.18.2",
+    "socket.io": "^4.6.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.17",
+    "@types/node": "^20.11.0",
+    "concurrently": "^8.2.2",
+    "css-loader": "^6.8.1",
+    "html-webpack-plugin": "^5.5.3",
+    "localtunnel": "^2.0.2",
+    "nodemon": "^3.0.2",
+    "style-loader": "^3.3.3",
+    "ts-loader": "^9.5.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3",
+    "webpack": "^5.89.0",
+    "webpack-cli": "^5.1.4",
+    "webpack-dev-server": "^4.15.1"
+  }
+}

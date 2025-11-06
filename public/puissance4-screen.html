@@ -1,0 +1,639 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <title>Puissance 4 - AirConsole</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      color: white;
+      padding: 2rem;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    h1 {
+      color: #6366f1;
+      margin-bottom: 2rem;
+      text-align: center;
+    }
+
+    #game-info {
+      background: rgba(99, 102, 241, 0.2);
+      padding: 1.5rem;
+      border-radius: 12px;
+      margin-bottom: 2rem;
+      border: 2px solid #6366f1;
+      text-align: center;
+      min-width: 400px;
+    }
+
+    #current-player {
+      font-size: 1.5rem;
+      font-weight: bold;
+      margin: 1rem 0;
+    }
+
+    #players {
+      display: flex;
+      gap: 2rem;
+      justify-content: center;
+      margin-bottom: 2rem;
+    }
+
+    .player-card {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 1rem 2rem;
+      border-radius: 12px;
+      min-width: 150px;
+      text-align: center;
+    }
+
+    .player-card.active {
+      border: 3px solid #10b981;
+      background: rgba(16, 185, 129, 0.2);
+    }
+
+    .player-color {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      margin: 0.5rem auto;
+      border: 3px solid white;
+    }
+
+    .red { background: #ef4444; }
+    .yellow { background: #fbbf24; }
+
+    #board-container {
+      background: #1e40af;
+      padding: 2rem;
+      border-radius: 20px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(7, 70px);
+      grid-template-rows: repeat(6, 70px);
+      gap: 10px;
+      background: #1e40af;
+    }
+
+    .cell {
+      width: 70px;
+      height: 70px;
+      background: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s;
+      position: relative;
+    }
+
+    .cell.filled {
+      background: transparent;
+    }
+
+    .token {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.5);
+      animation: dropToken 0.5s ease-out;
+    }
+
+    @keyframes dropToken {
+      0% {
+        transform: translateY(-400px);
+      }
+      60% {
+        transform: translateY(10px);
+      }
+      80% {
+        transform: translateY(-5px);
+      }
+      100% {
+        transform: translateY(0);
+      }
+    }
+
+    .column-indicator {
+      position: absolute;
+      top: -40px;
+      width: 70px;
+      text-align: center;
+      font-size: 2rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .column-indicator.active {
+      opacity: 1;
+      animation: bounce 1s infinite;
+    }
+
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    #winner-message {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      background: linear-gradient(135deg, #10b981, #059669);
+      padding: 3rem 4rem;
+      border-radius: 20px;
+      font-size: 2rem;
+      font-weight: bold;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      transition: transform 0.5s;
+    }
+
+    #winner-message.show {
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #restart-btn {
+      background: white;
+      color: #10b981;
+      border: none;
+      padding: 1rem 2rem;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-top: 1.5rem;
+    }
+
+    #log {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 1rem;
+      border-radius: 8px;
+      max-width: 600px;
+      max-height: 150px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 0.875rem;
+      margin-top: 2rem;
+    }
+
+    .log-entry {
+      padding: 0.25rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    #waiting-screen {
+      text-align: center;
+      padding: 4rem 2rem;
+    }
+
+    #waiting-screen h2 {
+      font-size: 2rem;
+      margin-bottom: 1rem;
+      color: #6366f1;
+    }
+
+    .start-btn {
+      background: #10b981;
+      color: white;
+      border: none;
+      padding: 1rem 3rem;
+      font-size: 1.5rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-top: 2rem;
+    }
+
+    .start-btn:disabled {
+      background: #6b7280;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🎮 Puissance 4 - AirConsole</h1>
+
+  <div id="waiting-screen">
+    <div id="game-info">
+      <h2>En attente de joueurs...</h2>
+      <p id="player-count">0 joueur connecté</p>
+      <p style="margin-top: 1rem; color: #94a3b8;">Minimum 2 joueurs requis</p>
+    </div>
+    <button class="start-btn" id="start-btn" disabled onclick="startGame()">🎮 Démarrer la partie</button>
+  </div>
+
+  <div id="game-screen" style="display: none;">
+    <div id="players"></div>
+
+    <div id="current-player"></div>
+
+    <div id="board-container">
+      <div style="position: relative;">
+        <div id="column-indicators" style="position: relative; height: 40px;"></div>
+        <div id="board"></div>
+      </div>
+    </div>
+
+    <div id="winner-message">
+      <div id="winner-text"></div>
+      <button id="restart-btn" onclick="restartGame()">🔄 Rejouer</button>
+    </div>
+  </div>
+
+  <div id="log"></div>
+
+  <script type="text/javascript" src="//www.airconsole.com/api/airconsole-latest.js"></script>
+
+  <script>
+    var airconsole = null;
+    var players = {};
+    var gameState = 'waiting'; // waiting, playing, finished
+    var board = [];
+    var currentPlayerIndex = 0;
+    var playerIds = [];
+    var selectedColumns = {}; // deviceId -> column
+
+    var ROWS = 6;
+    var COLS = 7;
+    var COLORS = ['#ef4444', '#fbbf24', '#10b981', '#8b5cf6'];
+
+    var init = function() {
+      addLog('[SCREEN] Initialisation Puissance 4...');
+
+      airconsole = new AirConsole();
+
+      airconsole.onReady = function(code) {
+        addLog('[SCREEN] ✅ AirConsole prêt! Code: ' + code);
+
+        var connected = airconsole.getControllerDeviceIds();
+        addLog('[SCREEN] Joueurs déjà connectés: ' + connected.length);
+        connected.forEach(function(deviceId) {
+          onPlayerConnect(deviceId);
+        });
+      };
+
+      airconsole.onConnect = function(device_id) {
+        if (device_id !== AirConsole.SCREEN) {
+          onPlayerConnect(device_id);
+        }
+      };
+
+      airconsole.onDisconnect = function(device_id) {
+        if (device_id !== AirConsole.SCREEN) {
+          onPlayerDisconnect(device_id);
+        }
+      };
+
+      airconsole.onMessage = function(from, data) {
+        addLog('[INPUT] Device ' + from + ': ' + JSON.stringify(data));
+        handleMessage(from, data);
+      };
+    };
+
+    function onPlayerConnect(deviceId) {
+      var nickname = airconsole.getNickname(deviceId) || 'Joueur ' + deviceId;
+      players[deviceId] = {
+        nickname: nickname,
+        connected: true,
+        color: COLORS[Object.keys(players).length % COLORS.length]
+      };
+      addLog('✅ ' + nickname + ' connecté (Device ' + deviceId + ')');
+      updateWaitingScreen();
+    }
+
+    function onPlayerDisconnect(deviceId) {
+      var player = players[deviceId];
+      if (player) {
+        addLog('❌ ' + player.nickname + ' déconnecté');
+        delete players[deviceId];
+        updateWaitingScreen();
+
+        if (gameState === 'playing') {
+          addLog('⚠️ Partie annulée car un joueur s\'est déconnecté');
+          restartGame();
+        }
+      }
+    }
+
+    function updateWaitingScreen() {
+      var count = Object.keys(players).length;
+      var countText = count === 0 ? 'Aucun joueur connecté' :
+                      count === 1 ? '1 joueur connecté' :
+                      count + ' joueurs connectés';
+      document.getElementById('player-count').textContent = countText;
+      document.getElementById('start-btn').disabled = (count < 2);
+    }
+
+    function startGame() {
+      addLog('🎮 PARTIE DÉMARRÉE!');
+      gameState = 'playing';
+
+      playerIds = Object.keys(players);
+      currentPlayerIndex = 0;
+
+      // Limiter à 2 joueurs pour le Puissance 4
+      if (playerIds.length > 2) {
+        playerIds = playerIds.slice(0, 2);
+      }
+
+      // Initialiser le plateau
+      board = [];
+      for (var i = 0; i < ROWS; i++) {
+        board[i] = [];
+        for (var j = 0; j < COLS; j++) {
+          board[i][j] = null;
+        }
+      }
+
+      selectedColumns = {};
+      playerIds.forEach(function(deviceId) {
+        selectedColumns[deviceId] = 3; // Colonne centrale par défaut
+      });
+
+      document.getElementById('waiting-screen').style.display = 'none';
+      document.getElementById('game-screen').style.display = 'block';
+
+      renderBoard();
+      updatePlayerDisplay();
+
+      // Notifier les joueurs
+      playerIds.forEach(function(deviceId) {
+        airconsole.message(parseInt(deviceId), {
+          type: 'game-started',
+          playerIndex: playerIds.indexOf(deviceId),
+          color: players[deviceId].color
+        });
+      });
+
+      notifyCurrentPlayer();
+    }
+
+    function renderBoard() {
+      var boardDiv = document.getElementById('board');
+      boardDiv.innerHTML = '';
+
+      // Indicateurs de colonnes
+      var indicatorsDiv = document.getElementById('column-indicators');
+      indicatorsDiv.innerHTML = '';
+      for (var col = 0; col < COLS; col++) {
+        var indicator = document.createElement('div');
+        indicator.className = 'column-indicator';
+        indicator.id = 'indicator-' + col;
+        indicator.innerHTML = '▼';
+        indicator.style.left = (col * 80 + 5) + 'px';
+        indicatorsDiv.appendChild(indicator);
+      }
+
+      // Grille
+      for (var row = 0; row < ROWS; row++) {
+        for (var col = 0; col < COLS; col++) {
+          var cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.id = 'cell-' + row + '-' + col;
+
+          if (board[row][col] !== null) {
+            cell.classList.add('filled');
+            var token = document.createElement('div');
+            token.className = 'token';
+            token.style.background = board[row][col];
+            cell.appendChild(token);
+          }
+
+          boardDiv.appendChild(cell);
+        }
+      }
+
+      updateColumnIndicators();
+    }
+
+    function updatePlayerDisplay() {
+      var playersDiv = document.getElementById('players');
+      playersDiv.innerHTML = '';
+
+      playerIds.forEach(function(deviceId, index) {
+        var player = players[deviceId];
+        var card = document.createElement('div');
+        card.className = 'player-card';
+        if (index === currentPlayerIndex) {
+          card.classList.add('active');
+        }
+
+        card.innerHTML = '<h3>' + player.nickname + '</h3>' +
+                        '<div class="player-color" style="background: ' + player.color + '"></div>';
+        playersDiv.appendChild(card);
+      });
+
+      var currentPlayerId = playerIds[currentPlayerIndex];
+      var currentPlayer = players[currentPlayerId];
+      document.getElementById('current-player').innerHTML =
+        '<div id="game-info">Tour de <strong>' + currentPlayer.nickname + '</strong></div>';
+    }
+
+    function updateColumnIndicators() {
+      // Masquer tous les indicateurs
+      for (var col = 0; col < COLS; col++) {
+        document.getElementById('indicator-' + col).classList.remove('active');
+      }
+
+      // Afficher l'indicateur du joueur actuel
+      var currentPlayerId = playerIds[currentPlayerIndex];
+      var selectedCol = selectedColumns[currentPlayerId];
+      if (selectedCol !== undefined) {
+        document.getElementById('indicator-' + selectedCol).classList.add('active');
+      }
+    }
+
+    function handleMessage(from, data) {
+      if (gameState !== 'playing') return;
+
+      var currentPlayerId = playerIds[currentPlayerIndex];
+      if (from != currentPlayerId) {
+        // Pas le tour de ce joueur
+        return;
+      }
+
+      if (data.type === 'direction' && data.pressed) {
+        if (data.value === 'left') {
+          selectedColumns[from] = Math.max(0, selectedColumns[from] - 1);
+          updateColumnIndicators();
+          addLog('← ' + players[from].nickname + ' colonne ' + selectedColumns[from]);
+        } else if (data.value === 'right') {
+          selectedColumns[from] = Math.min(COLS - 1, selectedColumns[from] + 1);
+          updateColumnIndicators();
+          addLog('→ ' + players[from].nickname + ' colonne ' + selectedColumns[from]);
+        }
+      } else if (data.type === 'action' && data.value === 'a' && data.pressed) {
+        var col = selectedColumns[from];
+        dropToken(col);
+      }
+    }
+
+    function dropToken(col) {
+      // Trouver la première ligne disponible (du bas vers le haut)
+      var row = -1;
+      for (var r = ROWS - 1; r >= 0; r--) {
+        if (board[r][col] === null) {
+          row = r;
+          break;
+        }
+      }
+
+      if (row === -1) {
+        addLog('⚠️ Colonne pleine!');
+        return;
+      }
+
+      var currentPlayerId = playerIds[currentPlayerIndex];
+      var color = players[currentPlayerId].color;
+
+      board[row][col] = color;
+      renderBoard();
+
+      addLog('🎲 ' + players[currentPlayerId].nickname + ' place en colonne ' + col);
+
+      // Vérifier la victoire
+      if (checkWin(row, col, color)) {
+        endGame(currentPlayerId);
+      } else if (isBoardFull()) {
+        endGame(null); // Match nul
+      } else {
+        // Passer au joueur suivant
+        currentPlayerIndex = (currentPlayerIndex + 1) % playerIds.length;
+        updatePlayerDisplay();
+        updateColumnIndicators();
+        notifyCurrentPlayer();
+      }
+    }
+
+    function checkWin(row, col, color) {
+      // Vérifier horizontal
+      var count = 1;
+      // Gauche
+      for (var c = col - 1; c >= 0 && board[row][c] === color; c--) count++;
+      // Droite
+      for (var c = col + 1; c < COLS && board[row][c] === color; c++) count++;
+      if (count >= 4) return true;
+
+      // Vérifier vertical
+      count = 1;
+      // Bas
+      for (var r = row + 1; r < ROWS && board[r][col] === color; r++) count++;
+      if (count >= 4) return true;
+
+      // Vérifier diagonal \
+      count = 1;
+      for (var r = row - 1, c = col - 1; r >= 0 && c >= 0 && board[r][c] === color; r--, c--) count++;
+      for (var r = row + 1, c = col + 1; r < ROWS && c < COLS && board[r][c] === color; r++, c++) count++;
+      if (count >= 4) return true;
+
+      // Vérifier diagonal /
+      count = 1;
+      for (var r = row - 1, c = col + 1; r >= 0 && c < COLS && board[r][c] === color; r--, c++) count++;
+      for (var r = row + 1, c = col - 1; r < ROWS && c >= 0 && board[r][c] === color; r++, c--) count++;
+      if (count >= 4) return true;
+
+      return false;
+    }
+
+    function isBoardFull() {
+      for (var col = 0; col < COLS; col++) {
+        if (board[0][col] === null) return false;
+      }
+      return true;
+    }
+
+    function endGame(winnerId) {
+      gameState = 'finished';
+
+      var winnerDiv = document.getElementById('winner-message');
+      var textDiv = document.getElementById('winner-text');
+
+      if (winnerId === null) {
+        textDiv.innerHTML = '🤝 Match nul!';
+        addLog('🤝 MATCH NUL!');
+      } else {
+        var winner = players[winnerId];
+        textDiv.innerHTML = '🎉 ' + winner.nickname + ' gagne!';
+        addLog('🎉 ' + winner.nickname + ' GAGNE!');
+
+        // Notifier le gagnant
+        airconsole.message(parseInt(winnerId), {
+          type: 'game-won'
+        });
+      }
+
+      winnerDiv.classList.add('show');
+
+      // Notifier tous les joueurs
+      playerIds.forEach(function(deviceId) {
+        airconsole.message(parseInt(deviceId), {
+          type: 'game-finished',
+          winner: winnerId
+        });
+      });
+    }
+
+    function restartGame() {
+      gameState = 'waiting';
+      currentPlayerIndex = 0;
+      board = [];
+      selectedColumns = {};
+
+      document.getElementById('winner-message').classList.remove('show');
+      document.getElementById('game-screen').style.display = 'none';
+      document.getElementById('waiting-screen').style.display = 'block';
+
+      updateWaitingScreen();
+      addLog('🔄 Retour au lobby');
+
+      // Notifier tous les joueurs
+      Object.keys(players).forEach(function(deviceId) {
+        airconsole.message(parseInt(deviceId), {
+          type: 'game-reset'
+        });
+      });
+    }
+
+    function notifyCurrentPlayer() {
+      var currentPlayerId = playerIds[currentPlayerIndex];
+      airconsole.message(parseInt(currentPlayerId), {
+        type: 'your-turn',
+        column: selectedColumns[currentPlayerId]
+      });
+    }
+
+    function addLog(message) {
+      console.log(message);
+      var logDiv = document.getElementById('log');
+      var entry = document.createElement('div');
+      entry.className = 'log-entry';
+      var time = new Date().toLocaleTimeString();
+      entry.textContent = '[' + time + '] ' + message;
+      logDiv.insertBefore(entry, logDiv.firstChild);
+
+      while (logDiv.children.length > 30) {
+        logDiv.removeChild(logDiv.lastChild);
+      }
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
