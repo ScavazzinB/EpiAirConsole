@@ -365,7 +365,7 @@
 
     <!-- LOBBY Section -->
     <div id="lobby">
-      <div style="display: grid; grid-template-columns: 300px 1fr; gap: 2rem; height: 500px;">
+      <div style="display: grid; grid-template-columns: 300px 1fr 250px; gap: 2rem; height: 500px;">
         <!-- Left: Players -->
         <div id="players">
           <h2>Joueurs (<span id="player-count">0</span>/4)</h2>
@@ -376,48 +376,59 @@
         <div id="game-catalog">
           <h2>📚 Bibliothèque de jeux</h2>
           <div id="games-grid">
-            <!-- Static games for testing -->
-            <div class="game-card" data-game-index="0" data-game-id="space-invaders">
+            <!-- Games catalog will be rendered by JavaScript -->
+            <!-- Initial static display for faster first load -->
+            <div class="game-card" data-game-index="0" data-game-id="reaction-speed">
               <div class="player-cursors" id="cursors-0"></div>
+              <div class="game-icon">⚡</div>
+              <div class="game-title">Reaction Speed</div>
+              <div class="game-players">1-4 joueurs</div>
+              <div class="game-status available">✅ Disponible</div>
+            </div>
+            <div class="game-card" data-game-index="1" data-game-id="bomberman">
+              <div class="player-cursors" id="cursors-1"></div>
+              <div class="game-icon">💣</div>
+              <div class="game-title">Bomberman</div>
+              <div class="game-players">2-4 joueurs</div>
+              <div class="game-status available">✅ Disponible</div>
+            </div>
+            <div class="game-card" data-game-index="2" data-game-id="space-invaders">
+              <div class="player-cursors" id="cursors-2"></div>
               <div class="game-icon">👾</div>
               <div class="game-title">Space Invaders</div>
               <div class="game-players">1-4 joueurs</div>
               <div class="game-status available">✅ Disponible</div>
             </div>
-            <div class="game-card" data-game-index="1" data-game-id="pong">
-              <div class="player-cursors" id="cursors-1"></div>
+            <div class="game-card" data-game-index="3" data-game-id="pong">
+              <div class="player-cursors" id="cursors-3"></div>
               <div class="game-icon">🏓</div>
               <div class="game-title">Pong</div>
               <div class="game-players">2 joueurs</div>
               <div class="game-status coming-soon">Bientôt disponible</div>
             </div>
-            <div class="game-card" data-game-index="2" data-game-id="puissance4">
-              <div class="player-cursors" id="cursors-2"></div>
+            <div class="game-card" data-game-index="4" data-game-id="puissance4">
+              <div class="player-cursors" id="cursors-4"></div>
               <div class="game-icon">🔴</div>
               <div class="game-title">Puissance 4</div>
               <div class="game-players">2 joueurs</div>
               <div class="game-status coming-soon">Bientôt disponible</div>
             </div>
-            <div class="game-card" data-game-index="3" data-game-id="racing">
-              <div class="player-cursors" id="cursors-3"></div>
+            <div class="game-card" data-game-index="5" data-game-id="racing">
+              <div class="player-cursors" id="cursors-5"></div>
               <div class="game-icon">🏎️</div>
               <div class="game-title">Course</div>
               <div class="game-players">2-4 joueurs</div>
               <div class="game-status coming-soon">Bientôt disponible</div>
             </div>
-            <div class="game-card" data-game-index="4" data-game-id="platformer">
-              <div class="player-cursors" id="cursors-4"></div>
-              <div class="game-icon">🦘</div>
-              <div class="game-title">Platformer</div>
-              <div class="game-players">1-4 joueurs</div>
-              <div class="game-status coming-soon">Bientôt disponible</div>
-            </div>
-            <div class="game-card" data-game-index="5" data-game-id="battle">
-              <div class="player-cursors" id="cursors-5"></div>
-              <div class="game-icon">⚔️</div>
-              <div class="game-title">Combat</div>
-              <div class="game-players">2-4 joueurs</div>
-              <div class="game-status coming-soon">Bientôt disponible</div>
+          </div>
+        </div>
+
+        <!-- Right: Leaderboard -->
+        <div style="background: rgba(255, 255, 255, 0.1); padding: 1.5rem; border-radius: 12px; overflow-y: auto;">
+          <h2 style="font-size: 1.3rem; margin-bottom: 1rem;">🏆 Classement</h2>
+          <div id="leaderboard">
+            <div style="text-align: center; padding: 1rem; opacity: 0.7;">
+              Aucun score pour le moment
             </div>
           </div>
         </div>

@@ -1,4 +1,7 @@
 import './styles.css';
+import { AVAILABLE_GAMES, GameConfig, GameType, MiniGame } from '../shared/GameTypes';
+import { ReactionSpeedGame } from './games/ReactionSpeedGame';
+import { BombermanGame } from './games/BombermanGame';
 
 // Déclaration du type AirConsole SDK
 declare global {
@@ -38,6 +41,8 @@ class EpiAirConsole {
     private logs: LogEntry[] = [];
     private demoMode: boolean = false;
     private gameState: GameState = 'lobby';
+    private selectedGame: GameType | null = null;
+    private currentGame: MiniGame | null = null;
 
     constructor() {
         this.initializeApp();
@@ -53,10 +58,106 @@ class EpiAirConsole {
     }
 
     private initializeLobby(): void {
+        this.renderGameSelection();
         const startButton = document.getElementById('start-game-btn');
         if (startButton) {
             startButton.addEventListener('click', () => this.startGame());
         }
+        this.updateLobbyStatus();
+    }
+
+    private renderGameSelection(): void {
+        const lobbySection = document.getElementById('lobby-section');
+        if (!lobbySection) return;
+
+        // Créer la section de sélection de jeux
+        let gameSelectionSection = document.getElementById('game-selection');
+        if (!gameSelectionSection) {
+            gameSelectionSection = document.createElement('div');
+            gameSelectionSection.id = 'game-selection';
+            gameSelectionSection.className = 'game-selection';
+
+            const title = document.createElement('h3');
+            title.textContent = 'Sélectionnez un jeu';
+            title.style.marginBottom = '1rem';
+            gameSelectionSection.appendChild(title);
+
+            const gamesGrid = document.createElement('div');
+            gamesGrid.className = 'games-grid';
+            gamesGrid.style.display = 'grid';
+            gamesGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(250px, 1fr))';
+            gamesGrid.style.gap = '1rem';
+            gamesGrid.style.marginBottom = '1.5rem';
+
+            AVAILABLE_GAMES.forEach(game => {
+                const gameCard = this.createGameCard(game);
+                gamesGrid.appendChild(gameCard);
+            });
+
+            gameSelectionSection.appendChild(gamesGrid);
+
+            // Insérer avant le bouton de démarrage
+            const startBtn = document.getElementById('start-game-btn');
+            if (startBtn) {
+                lobbySection.insertBefore(gameSelectionSection, startBtn);
+            }
+        }
+    }
+
+    private createGameCard(game: GameConfig): HTMLElement {
+        const card = document.createElement('div');
+        card.className = 'game-card';
+        card.style.cssText = `
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid transparent;
+            border-radius: 12px;
+            padding: 1.5rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+        `;
+
+        card.innerHTML = `
+            <div class="game-icon" style="font-size: 3rem; margin-bottom: 0.5rem;">${game.icon}</div>
+            <h4 style="margin: 0.5rem 0; font-size: 1.2rem;">${game.name}</h4>
+            <p style="color: #9ca3af; font-size: 0.875rem; margin: 0.5rem 0;">${game.description}</p>
+            <p style="color: #6b7280; font-size: 0.75rem; margin-top: 0.5rem;">
+                👥 ${game.minPlayers}-${game.maxPlayers} joueurs
+            </p>
+        `;
+
+        card.addEventListener('click', () => this.selectGame(game.id, card));
+        card.addEventListener('mouseenter', () => {
+            card.style.transform = 'translateY(-4px)';
+            card.style.borderColor = '#6366f1';
+        });
+        card.addEventListener('mouseleave', () => {
+            if (this.selectedGame !== game.id) {
+                card.style.transform = 'translateY(0)';
+                card.style.borderColor = 'transparent';
+            }
+        });
+
+        return card;
+    }
+
+    private selectGame(gameId: GameType, cardElement: HTMLElement): void {
+        this.selectedGame = gameId;
+
+        // Réinitialiser tous les cards
+        document.querySelectorAll('.game-card').forEach(card => {
+            (card as HTMLElement).style.borderColor = 'transparent';
+            (card as HTMLElement).style.transform = 'translateY(0)';
+            (card as HTMLElement).style.background = 'rgba(255, 255, 255, 0.1)';
+        });
+
+        // Mettre en surbrillance le jeu sélectionné
+        cardElement.style.borderColor = '#6366f1';
+        cardElement.style.transform = 'translateY(-4px)';
+        cardElement.style.background = 'rgba(99, 102, 241, 0.2)';
+
+        const selectedGameConfig = AVAILABLE_GAMES.find(g => g.id === gameId);
+        this.log('success', `Jeu sélectionné: ${selectedGameConfig?.name}`);
         this.updateLobbyStatus();
     }
 
@@ -219,7 +320,13 @@ class EpiAirConsole {
         // Log détaillé pour debug
         console.log(`[INPUT] Device ${deviceId} (${player.nickname}):`, data);
 
-        // Gérer différents types de messages
+        // Si un jeu est en cours, router les inputs vers le jeu
+        if (this.currentGame && this.gameState === 'playing') {
+            this.currentGame.handleInput(deviceId, data);
+            return;
+        }
+
+        // Gérer différents types de messages (lobby)
         switch (data.type) {
             case 'direction':
                 this.handleDirectionInput(deviceId, data);
@@ -301,12 +408,18 @@ class EpiAirConsole {
         if (!startButton) return;
 
         const playerCount = this.players.size;
-        const canStart = playerCount >= 1 && this.gameState === 'lobby';
+        const selectedGameConfig = this.selectedGame ? AVAILABLE_GAMES.find(g => g.id === this.selectedGame) : null;
+
+        const hasEnoughPlayers = selectedGameConfig
+            ? playerCount >= selectedGameConfig.minPlayers && playerCount <= selectedGameConfig.maxPlayers
+            : playerCount >= 1;
+
+        const canStart = hasEnoughPlayers && this.selectedGame && this.gameState === 'lobby';
 
         if (canStart) {
             startButton.disabled = false;
             if (statusText) {
-                statusText.textContent = `✅ Prêt à démarrer avec ${playerCount} joueur${playerCount > 1 ? 's' : ''}`;
+                statusText.textContent = `✅ Prêt à démarrer ${selectedGameConfig?.name} avec ${playerCount} joueur${playerCount > 1 ? 's' : ''}`;
                 statusText.style.color = 'var(--success-color)';
             }
         } else {
@@ -315,6 +428,15 @@ class EpiAirConsole {
                 if (this.gameState !== 'lobby') {
                     statusText.textContent = '🎮 Partie en cours...';
                     statusText.style.color = 'var(--primary-color)';
+                } else if (!this.selectedGame) {
+                    statusText.textContent = '❌ Veuillez sélectionner un jeu';
+                    statusText.style.color = '#9ca3af';
+                } else if (selectedGameConfig && playerCount < selectedGameConfig.minPlayers) {
+                    statusText.textContent = `❌ Minimum ${selectedGameConfig.minPlayers} joueurs requis (${playerCount}/${selectedGameConfig.minPlayers})`;
+                    statusText.style.color = '#9ca3af';
+                } else if (selectedGameConfig && playerCount > selectedGameConfig.maxPlayers) {
+                    statusText.textContent = `❌ Maximum ${selectedGameConfig.maxPlayers} joueurs autorisés (${playerCount}/${selectedGameConfig.maxPlayers})`;
+                    statusText.style.color = '#ef4444';
                 } else {
                     statusText.textContent = `❌ En attente de joueurs (${playerCount}/1 minimum)`;
                     statusText.style.color = '#9ca3af';
@@ -324,13 +446,19 @@ class EpiAirConsole {
     }
 
     private startGame(): void {
-        if (this.players.size < 1) {
-            this.log('warning', 'Impossible de démarrer : pas assez de joueurs');
+        if (this.players.size < 1 || !this.selectedGame) {
+            this.log('warning', 'Impossible de démarrer : pas assez de joueurs ou aucun jeu sélectionné');
+            return;
+        }
+
+        const selectedGameConfig = AVAILABLE_GAMES.find(g => g.id === this.selectedGame);
+        if (!selectedGameConfig) {
+            this.log('error', 'Configuration du jeu non trouvée');
             return;
         }
 
         this.gameState = 'playing';
-        this.log('success', '🎮 PARTIE DÉMARRÉE !');
+        this.log('success', `🎮 PARTIE DÉMARRÉE : ${selectedGameConfig.name}!`);
         this.log('info', `${this.players.size} joueur(s) en jeu`);
 
         this.updateLobbyStatus();
@@ -340,7 +468,8 @@ class EpiAirConsole {
             this.players.forEach((player) => {
                 this.airconsole.message(player.deviceId, {
                     type: 'game-started',
-                    message: 'La partie commence !'
+                    game: this.selectedGame,
+                    message: `La partie de ${selectedGameConfig.name} commence !`
                 });
             });
         }
@@ -351,8 +480,192 @@ class EpiAirConsole {
             lobbySection.style.display = 'none';
         }
 
-        // Ici vous pourrez plus tard charger votre premier mini-jeu
-        this.log('info', '💡 Prêt à charger un mini-jeu...');
+        // Masquer les sections inutiles
+        const inputFeedback = document.getElementById('input-feedback-section');
+        if (inputFeedback) {
+            inputFeedback.style.display = 'none';
+        }
+
+        // Créer le conteneur du jeu s'il n'existe pas
+        let gameContainer = document.getElementById('game-container');
+        if (!gameContainer) {
+            gameContainer = document.createElement('section');
+            gameContainer.id = 'game-container';
+            gameContainer.className = 'game-container';
+            gameContainer.style.cssText = `
+                background: rgba(255, 255, 255, 0.05);
+                border-radius: 12px;
+                padding: 2rem;
+                margin-bottom: 2rem;
+                text-align: center;
+            `;
+            const mainContent = document.querySelector('.main-content');
+            if (mainContent) {
+                mainContent.insertBefore(gameContainer, mainContent.firstChild);
+            }
+        }
+
+        // Instancier le bon mini-jeu
+        this.loadGame(this.selectedGame);
+    }
+
+    private loadGame(gameType: GameType): void {
+        this.log('info', `Chargement du jeu: ${gameType}...`);
+
+        // Nettoyer le jeu précédent si existant
+        if (this.currentGame) {
+            this.currentGame.stop();
+            this.currentGame = null;
+        }
+
+        // Instancier le nouveau jeu
+        switch (gameType) {
+            case 'reaction-speed':
+                this.currentGame = new ReactionSpeedGame(this.airconsole, this.players);
+                break;
+            case 'bomberman':
+                this.currentGame = new BombermanGame(this.airconsole, this.players);
+                break;
+            default:
+                this.log('error', `Jeu inconnu: ${gameType}`);
+                return;
+        }
+
+        // Définir le callback de fin de jeu
+        if (this.currentGame) {
+            this.currentGame.setGameEndCallback((result) => {
+                this.handleGameEnd(result);
+            });
+
+            // Démarrer le jeu
+            this.currentGame.start();
+            this.log('success', `Jeu ${gameType} démarré!`);
+        }
+    }
+
+    private handleGameEnd(result: any): void {
+        this.log('success', '🏁 Partie terminée!');
+        this.gameState = 'finished';
+
+        // Afficher les résultats
+        const gameContainer = document.getElementById('game-container');
+        if (gameContainer) {
+            const resultsDiv = document.createElement('div');
+            resultsDiv.style.cssText = `
+                background: rgba(255, 255, 255, 0.1);
+                border-radius: 12px;
+                padding: 2rem;
+                margin-top: 2rem;
+            `;
+
+            let resultsHTML = '<h2 style="margin-bottom: 1rem;">🏆 Résultats</h2>';
+
+            if (result.winnerId) {
+                const winner = this.players.get(result.winnerId);
+                if (winner) {
+                    resultsHTML += `<p style="font-size: 1.5rem; color: #fbbf24; margin-bottom: 1rem;">
+                        🥇 Vainqueur: ${winner.nickname}
+                    </p>`;
+                }
+            }
+
+            resultsHTML += '<div style="margin-top: 1rem;">';
+            const scoresArray: Array<[number, number]> = Array.from(result.scores.entries());
+            const sortedScores = scoresArray.sort((a, b) => b[1] - a[1]);
+
+            sortedScores.forEach(([deviceId, score], index) => {
+                const player = this.players.get(deviceId);
+                if (player) {
+                    const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : '';
+                    resultsHTML += `<p style="margin: 0.5rem 0;">${medal} ${player.nickname}: ${score} points</p>`;
+                }
+            });
+            resultsHTML += '</div>';
+
+            resultsHTML += `
+                <button id="return-lobby-btn" style="
+                    background: #6366f1;
+                    color: white;
+                    border: none;
+                    border-radius: 8px;
+                    padding: 1rem 2rem;
+                    font-size: 1rem;
+                    font-weight: bold;
+                    cursor: pointer;
+                    margin-top: 2rem;
+                ">🔄 Retour au lobby</button>
+            `;
+
+            resultsDiv.innerHTML = resultsHTML;
+            gameContainer.appendChild(resultsDiv);
+
+            // Ajouter l'événement au bouton
+            document.getElementById('return-lobby-btn')?.addEventListener('click', () => {
+                this.returnToLobby();
+            });
+        }
+
+        // Envoyer les résultats aux controllers
+        this.players.forEach((player) => {
+            if (this.airconsole) {
+                this.airconsole.message(player.deviceId, {
+                    type: 'game-ended',
+                    results: {
+                        winnerId: result.winnerId,
+                        yourScore: result.scores.get(player.deviceId)
+                    }
+                });
+            }
+        });
+    }
+
+    private returnToLobby(): void {
+        this.log('info', 'Retour au lobby...');
+
+        // Nettoyer le jeu
+        if (this.currentGame) {
+            this.currentGame.stop();
+            this.currentGame = null;
+        }
+
+        // Réinitialiser l'état
+        this.gameState = 'lobby';
+        this.selectedGame = null;
+
+        // Nettoyer le conteneur de jeu
+        const gameContainer = document.getElementById('game-container');
+        if (gameContainer) {
+            gameContainer.innerHTML = '';
+        }
+
+        // Réafficher le lobby
+        const lobbySection = document.getElementById('lobby-section');
+        if (lobbySection) {
+            lobbySection.style.display = 'block';
+        }
+
+        const inputFeedback = document.getElementById('input-feedback-section');
+        if (inputFeedback) {
+            inputFeedback.style.display = 'block';
+        }
+
+        // Réinitialiser la sélection de jeu
+        document.querySelectorAll('.game-card').forEach(card => {
+            (card as HTMLElement).style.borderColor = 'transparent';
+            (card as HTMLElement).style.transform = 'translateY(0)';
+            (card as HTMLElement).style.background = 'rgba(255, 255, 255, 0.1)';
+        });
+
+        this.updateLobbyStatus();
+
+        // Informer les controllers
+        this.players.forEach((player) => {
+            if (this.airconsole) {
+                this.airconsole.message(player.deviceId, {
+                    type: 'return-lobby'
+                });
+            }
+        });
     }
 
     private updateRoomCode(code: string): void {

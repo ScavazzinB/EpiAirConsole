@@ -188,6 +188,13 @@ class ControllerApp {
         this.addMessage('🎮 Le jeu démarre!');
         break;
 
+      case 'game_over_menu':
+        this.log('🏁 Menu de fin de partie');
+        this.addMessage('⬅️ ➡️ pour naviguer, A pour valider');
+        this.updateStatus('🏁 Fin de partie - Choisissez une option');
+        this.vibrate(200);
+        break;
+
       case 'your_turn':
         this.log('🎯 Votre tour!');
         this.addMessage('🎯 Votre tour!');

@@ -117,6 +117,7 @@
         <h1>🎮 Manette EpiAirConsole</h1>
         <div class="status">
             <p id="status">Connexion...</p>
+            <p id="game-message" style="margin-top: 0.5rem; font-size: 0.9rem; color: #fbbf24;"></p>
         </div>
 
         <div class="dpad">
@@ -179,6 +180,16 @@
                     console.log('[CONTROLLER] Message reçu:', data);
                     if (data.type === 'game-started') {
                         this.updateStatus('🎮 Partie en cours!');
+                        this.updateGameMessage(data.message || 'La partie commence!');
+                        this.adaptControllerForGame(data.game);
+                    } else if (data.type === 'game-prepare') {
+                        this.updateGameMessage(data.message || 'Préparez-vous!');
+                    } else if (data.type === 'reaction-signal') {
+                        this.showReactionSignal(data.message);
+                    } else if (data.type === 'game-ended') {
+                        this.handleGameEnd(data.results);
+                    } else if (data.type === 'return-lobby') {
+                        this.returnToLobby();
                     }
                 };
 
@@ -271,6 +282,76 @@
                     statusEl.textContent = message;
                 }
                 console.log('[CONTROLLER] Status:', message);
+            }
+
+            updateGameMessage(message) {
+                const messageEl = document.getElementById('game-message');
+                if (messageEl) {
+                    messageEl.textContent = message;
+                }
+            }
+
+            adaptControllerForGame(gameType) {
+                console.log('[CONTROLLER] Adaptation pour le jeu:', gameType);
+
+                // Ajouter des styles ou des indications spécifiques au jeu
+                const container = document.querySelector('.controller-container');
+                if (container) {
+                    container.setAttribute('data-game', gameType);
+                }
+
+                if (gameType === 'reaction-speed') {
+                    this.updateGameMessage('⚡ Appuyez sur A dès que le signal apparaît!');
+                } else if (gameType === 'bomberman') {
+                    this.updateGameMessage('💣 Utilisez les flèches pour bouger, A pour poser une bombe!');
+                }
+            }
+
+            showReactionSignal(message) {
+                // Faire vibrer le téléphone si possible
+                if (navigator.vibrate) {
+                    navigator.vibrate(200);
+                }
+
+                // Changer le fond en vert
+                document.body.style.background = 'linear-gradient(135deg, #10b981, #059669)';
+                this.updateGameMessage('⚡⚡⚡ ' + message + ' ⚡⚡⚡');
+
+                // Retour à la normale après 3 secondes
+                setTimeout(() => {
+                    document.body.style.background = 'linear-gradient(135deg, #6366f1, #8b5cf6)';
+                }, 3000);
+            }
+
+            handleGameEnd(results) {
+                console.log('[CONTROLLER] Fin de partie:', results);
+                this.updateStatus('🏁 Partie terminée!');
+
+                if (results.yourScore !== undefined) {
+                    this.updateGameMessage(`Votre score: ${results.yourScore} points`);
+
+                    if (results.winnerId && this.airconsole) {
+                        const myDeviceId = this.airconsole.getDeviceId();
+                        if (myDeviceId === results.winnerId) {
+                            this.updateGameMessage('🥇 Vous avez gagné! Score: ' + results.yourScore);
+                            if (navigator.vibrate) {
+                                navigator.vibrate([200, 100, 200, 100, 200]);
+                            }
+                        }
+                    }
+                }
+            }
+
+            returnToLobby() {
+                console.log('[CONTROLLER] Retour au lobby');
+                this.updateStatus('✅ Connecté!');
+                this.updateGameMessage('En attente de la prochaine partie...');
+                document.body.style.background = 'linear-gradient(135deg, #6366f1, #8b5cf6)';
+
+                const container = document.querySelector('.controller-container');
+                if (container) {
+                    container.removeAttribute('data-game');
+                }
             }
         }
 
