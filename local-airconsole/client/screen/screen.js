@@ -837,6 +837,957 @@ class SpaceInvadersGame {
   }
 }
 
+/**
+ * Racing Game - Mode 7 Style (Nokia/SNES inspired)
+ * Multiplayer split-screen with gyroscope controls
+ */
+class RacingGame {
+  constructor(canvas, onGameOver) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.onGameOver = onGameOver;
+    this.running = false;
+
+    // Canvas dimensions
+    this.width = canvas.width;
+    this.height = canvas.height;
+
+    // Road parameters (Mode 7 style) - Wide road for easier gameplay
+    this.roadWidth = 2800;
+    this.segmentLength = 200;
+    this.rumbleLength = 6; // Larger bands = less flickering
+    this.trackLength = null;
+    this.lanes = 3;
+    this.fieldOfView = 100;
+    this.cameraHeight = 1000;
+    this.cameraDepth = 1 / Math.tan((this.fieldOfView / 2) * Math.PI / 180);
+    this.drawDistance = 200;
+
+    // Default car settings
+    this.carDefaults = {
+      maxSpeed: 250,
+      accel: 4,
+      braking: 6,
+      decel: 1.5,
+      offRoadDecel: 2,
+      offRoadMaxSpeed: 180,
+      centrifugal: 0.15,
+      maxSteer: 0.025
+    };
+
+    // Track definition
+    this.segments = [];
+    this.trackColors = {
+      road: { light: '#4a4a4a', dark: '#3a3a3a' },
+      grass: { light: '#2d5a2d', dark: '#1f4a1f' },
+      rumble: { light: '#ffffff', dark: '#ff0000' },
+      lane: '#cccccc'
+    };
+
+    // Game state - MULTIPLAYER
+    this.players = new Map();  // deviceId -> player data with car state
+    this.playerOrder = [];     // Array of deviceIds for consistent ordering
+    this.totalLaps = 2; // Shorter race
+    this.countdown = 3;
+    this.gamePhase = 'countdown';
+    this.raceStartTime = 0;
+
+    // Build track
+    this.buildTrack();
+  }
+
+  addPlayer(deviceId, nickname, color) {
+    const playerIndex = this.players.size;
+
+    // Stagger start positions (side by side on the start line)
+    const startXOffsets = [-0.3, 0.3, -0.6, 0.6];
+    const startX = startXOffsets[playerIndex % 4] || 0;
+    const startZ = 100; // All players start just after the start line
+
+    this.players.set(deviceId, {
+      deviceId,
+      nickname,
+      color,
+      // Car state
+      x: startX,
+      z: startZ, // All players start just after the start line
+      speed: 0,
+      accelerating: false,
+      braking: false,
+      reversing: false,
+      gyroSteer: 0,
+      dpadSteer: 0,
+      // Race state
+      currentLap: 0,
+      lapTimes: [],
+      bestLapTime: null,
+      currentLapStart: 0,
+      totalRaceTime: 0,
+      finished: false,
+      finishPosition: 0
+    });
+
+    this.playerOrder.push(deviceId);
+    console.log(`[RacingGame] Added player ${nickname} (${deviceId}) at position ${playerIndex}`);
+  }
+
+  buildTrack() {
+    this.segments = [];
+
+    // Helper to add road segments
+    const addSegment = (curve, hill) => {
+      const n = this.segments.length;
+      this.segments.push({
+        index: n,
+        p1: { world: { z: n * this.segmentLength }, camera: {}, screen: {} },
+        p2: { world: { z: (n + 1) * this.segmentLength }, camera: {}, screen: {} },
+        curve: curve,
+        hill: hill,
+        sprites: [],
+        color: Math.floor(n / this.rumbleLength) % 2 ? 'dark' : 'light'
+      });
+    };
+
+    const addRoad = (enter, hold, leave, curve, hill) => {
+      const total = enter + hold + leave;
+      for (let i = 0; i < enter; i++) {
+        addSegment(this.easeIn(0, curve, i / enter), this.easeInOut(0, hill, i / enter));
+      }
+      for (let i = 0; i < hold; i++) {
+        addSegment(curve, hill);
+      }
+      for (let i = 0; i < leave; i++) {
+        addSegment(this.easeInOut(curve, 0, i / leave), this.easeInOut(hill, 0, i / leave));
+      }
+    };
+
+    const addStraight = (num) => addRoad(num, num, num, 0, 0);
+    const addCurve = (num, curve, hill = 0) => addRoad(num, num, num, curve, hill);
+    const addHill = (num, height) => addRoad(num, num, num, 0, height);
+
+    // Build a varied track - Easier curves for gyro controls
+    addStraight(60);                    // Start straight (longer)
+    addCurve(60, 1.5, 0);               // Gentle right
+    addHill(30, 15);                    // Small hill
+    addCurve(60, -2, 0);                // Medium left
+    addStraight(40);                    // Short straight
+    addCurve(50, 2.5, 8);               // Right curve with small hill
+    addCurve(40, -1.5, -8);             // Gentle left downhill
+    addStraight(60);                    // Long straight
+    addCurve(70, -2.5, 0);              // Long gentle left
+    addHill(40, -20);                   // Downhill
+    addCurve(50, 2, 0);                 // Medium right curve
+    addStraight(80);                    // Finish straight
+
+    this.trackLength = this.segments.length * this.segmentLength;
+
+    // Add trackside objects (trees, signs)
+    this.addTrackSprites();
+  }
+
+  addTrackSprites() {
+    // Add trees and signs along the track
+    for (let i = 0; i < this.segments.length; i += 20) {
+      // Trees on sides
+      if (Math.random() > 0.3) {
+        this.segments[i].sprites.push({ type: 'tree', offset: -1.5 });
+      }
+      if (Math.random() > 0.3) {
+        this.segments[i].sprites.push({ type: 'tree', offset: 1.5 });
+      }
+    }
+
+    // Start/finish line
+    this.segments[0].sprites.push({ type: 'startLine', offset: 0 });
+  }
+
+  easeIn(a, b, percent) {
+    return a + (b - a) * Math.pow(percent, 2);
+  }
+
+  easeOut(a, b, percent) {
+    return a + (b - a) * (1 - Math.pow(1 - percent, 2));
+  }
+
+  easeInOut(a, b, percent) {
+    return a + (b - a) * ((-Math.cos(percent * Math.PI) / 2) + 0.5);
+  }
+
+  start() {
+    this.running = true;
+    this.gamePhase = 'countdown';
+    this.countdown = 3;
+    this.lastTime = performance.now();
+
+    // Start countdown
+    this.runCountdown();
+  }
+
+  runCountdown() {
+    // Draw even during countdown
+    this.draw();
+
+    if (this.countdown > 0) {
+      setTimeout(() => {
+        this.countdown--;
+        this.runCountdown();
+      }, 1000);
+    } else {
+      this.startRace();
+    }
+  }
+
+  startRace() {
+    this.gamePhase = 'racing';
+    this.raceStartTime = performance.now();
+
+    // Initialize all players' lap timers
+    this.players.forEach(player => {
+      player.currentLapStart = this.raceStartTime;
+      player.currentLap = 1;
+      player.lapTimes = [];
+      player.bestLapTime = null;
+      player.finished = false;
+      player.finishPosition = 0;
+    });
+
+    this.gameLoop();
+  }
+
+  stop() {
+    this.running = false;
+  }
+
+  handleInput(deviceId, input, data) {
+    const player = this.players.get(deviceId);
+    if (!player) {
+      console.log(`[RacingGame] Input from unknown player: ${deviceId}, known players:`, Array.from(this.players.keys()));
+      return;
+    }
+
+    // Handle gyroscope input
+    if (input === 'gyro') {
+      // gamma is -90 to 90, normalize to -1 to 1
+      // Clamp to -45 to 45 degrees for comfortable steering
+      const gamma = Math.max(-45, Math.min(45, data.gamma));
+      player.gyroSteer = gamma / 45;
+    }
+    // Handle D-pad as backup/additional controls
+    else if (input === 'dpad') {
+      if (data.direction === 'left') {
+        player.dpadSteer = data.pressed ? -1 : 0;
+      } else if (data.direction === 'right') {
+        player.dpadSteer = data.pressed ? 1 : 0;
+      } else if (data.direction === 'up') {
+        player.accelerating = data.pressed;
+      } else if (data.direction === 'down') {
+        // Marche arrière
+        player.reversing = data.pressed;
+      }
+    }
+    // Handle action buttons
+    else if (input === 'action') {
+      if (data.button === 'A') {
+        player.accelerating = data.pressed;
+      } else if (data.button === 'B') {
+        player.braking = data.pressed;
+      } else if (data.button === 'Y') {
+        // Marche arrière alternative
+        player.reversing = data.pressed;
+      }
+    }
+  }
+
+  update(dt) {
+    if (this.gamePhase !== 'racing') return;
+
+    const carDefaults = this.carDefaults;
+
+    // Update each player
+    this.players.forEach((player, deviceId) => {
+      if (player.finished) return;
+
+      // Find current segment
+      const playerSegment = this.findSegment(player.z);
+      const speedPercent = player.speed / carDefaults.maxSpeed;
+      const dx = dt * speedPercent;
+
+      // Steering (combine gyro and dpad, gyro takes priority if active)
+      const steer = player.gyroSteer !== 0 ? player.gyroSteer : player.dpadSteer;
+      player.x += steer * carDefaults.maxSteer * speedPercent * dt * 60;
+
+      // Apply centrifugal force in curves
+      player.x -= dx * speedPercent * playerSegment.curve * carDefaults.centrifugal;
+
+      // Accelerate
+      if (player.accelerating) {
+        player.speed += carDefaults.accel * dt * 60;
+      }
+
+      // Braking
+      if (player.braking) {
+        player.speed -= carDefaults.braking * dt * 60;
+      }
+
+      // Reverse (marche arrière)
+      if (player.reversing) {
+        if (player.speed > 0) {
+          player.speed -= carDefaults.braking * dt * 60;
+        } else {
+          player.speed -= carDefaults.accel * 0.5 * dt * 60;
+        }
+      }
+
+      // Natural deceleration
+      if (!player.accelerating && !player.reversing) {
+        if (player.speed > 0) {
+          player.speed -= carDefaults.decel * dt * 60;
+        } else if (player.speed < 0) {
+          player.speed += carDefaults.decel * dt * 60;
+        }
+      }
+
+      // Off-road slowdown
+      if (Math.abs(player.x) > 1.2) {
+        if (player.speed > 0) {
+          player.speed -= carDefaults.offRoadDecel * dt * 60;
+          player.speed = Math.min(player.speed, carDefaults.offRoadMaxSpeed);
+        } else {
+          player.speed += carDefaults.offRoadDecel * dt * 60;
+          player.speed = Math.max(player.speed, -carDefaults.offRoadMaxSpeed / 2);
+        }
+      }
+
+      // Clamp speed
+      const maxReverse = -80;
+      player.speed = Math.max(maxReverse, Math.min(player.speed, carDefaults.maxSpeed));
+
+      // Move forward
+      player.z += player.speed * dt * 60;
+
+      // Barrier walls - hard limit at x = ±1.8, bounce back if hitting wall
+      const wallLimit = 1.8;
+      if (Math.abs(player.x) > wallLimit) {
+        // Hit the wall - bounce back and lose speed
+        player.x = Math.sign(player.x) * wallLimit;
+        player.speed *= 0.5; // Lose 50% speed on wall hit
+      }
+
+      // Loop track / lap detection
+      while (player.z >= this.trackLength) {
+        player.z -= this.trackLength;
+        this.completeLap(player);
+      }
+      while (player.z < 0) {
+        player.z += this.trackLength;
+      }
+    });
+
+    // Check if all players finished
+    const allFinished = Array.from(this.players.values()).every(p => p.finished);
+    if (allFinished && this.gamePhase === 'racing') {
+      this.finishRace();
+    }
+  }
+
+  completeLap(player) {
+    const now = performance.now();
+    const lapTime = now - player.currentLapStart;
+    player.lapTimes.push(lapTime);
+
+    // Update player's best lap
+    if (!player.bestLapTime || lapTime < player.bestLapTime) {
+      player.bestLapTime = lapTime;
+    }
+
+    player.currentLap++;
+    player.currentLapStart = now;
+
+    if (player.currentLap > this.totalLaps) {
+      // Player finished the race
+      player.finished = true;
+      player.totalRaceTime = now - this.raceStartTime;
+      player.finishPosition = Array.from(this.players.values()).filter(p => p.finished).length;
+    }
+  }
+
+  finishRace() {
+    this.gamePhase = 'finished';
+
+    // Calculate results - sort by finish position, then by best lap time
+    const results = [];
+    this.players.forEach((player, deviceId) => {
+      // Score: position bonus + best lap bonus
+      // Position: 1st=500, 2nd=300, 3rd=150, 4th=50
+      const positionScores = [500, 300, 150, 50];
+      const positionScore = positionScores[player.finishPosition - 1] || 0;
+
+      // Best lap bonus: 60000ms (1 min) = 0 pts, 20000ms (20s) = 500 pts
+      const bestLapScore = player.bestLapTime
+        ? Math.max(0, Math.floor((60000 - player.bestLapTime) / 80))
+        : 0;
+
+      const score = positionScore + bestLapScore;
+
+      results.push({
+        deviceId,
+        nickname: player.nickname,
+        color: player.color,
+        position: player.finishPosition,
+        bestLapTime: player.bestLapTime,
+        totalRaceTime: player.totalRaceTime,
+        lapTimes: player.lapTimes,
+        score
+      });
+    });
+
+    // Sort by position (finishers first), then by best lap time for non-finishers
+    results.sort((a, b) => {
+      if (a.position && b.position) return a.position - b.position;
+      if (a.position && !b.position) return -1;
+      if (!a.position && b.position) return 1;
+      return (a.bestLapTime || Infinity) - (b.bestLapTime || Infinity);
+    });
+
+    setTimeout(() => {
+      this.onGameOver({
+        winner: results[0]?.deviceId,
+        results: results
+      });
+    }, 3000);
+  }
+
+  findSegment(z) {
+    return this.segments[Math.floor(z / this.segmentLength) % this.segments.length];
+  }
+
+  project(p, cameraX, cameraY, cameraZ, cameraDepth, width, height, roadWidth) {
+    p.camera.x = (p.world.x || 0) - cameraX;
+    p.camera.y = (p.world.y || 0) - cameraY;
+    p.camera.z = (p.world.z || 0) - cameraZ;
+
+    const scale = cameraDepth / p.camera.z;
+    p.screen.scale = scale;
+    p.screen.x = Math.round((width / 2) + (scale * p.camera.x * width / 2));
+    p.screen.y = Math.round((height / 2) - (scale * p.camera.y * height / 2));
+    p.screen.w = Math.round(scale * roadWidth * width / 2);
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    const fullWidth = this.width;
+    const fullHeight = this.height;
+    const playerCount = this.players.size;
+
+    // Clear entire canvas
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, fullWidth, fullHeight);
+
+    // Determine viewport layout
+    const viewports = this.getViewports(playerCount, fullWidth, fullHeight);
+
+    // Draw each player's viewport
+    let viewportIndex = 0;
+    this.players.forEach((player, deviceId) => {
+      const vp = viewports[viewportIndex];
+      if (!vp) return;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(vp.x, vp.y, vp.width, vp.height);
+      ctx.clip();
+
+      // Draw this player's view
+      this.drawPlayerView(ctx, player, vp);
+
+      // Draw other cars visible to this player
+      this.drawOtherCars(ctx, player, vp);
+
+      // Draw player's own car at bottom center of viewport
+      this.drawPlayerCar(ctx, player, vp);
+
+      // Draw HUD for this player
+      this.drawPlayerHUD(ctx, player, vp, viewportIndex + 1, playerCount);
+
+      ctx.restore();
+
+      // Draw viewport border
+      if (playerCount > 1) {
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(vp.x, vp.y, vp.width, vp.height);
+      }
+
+      viewportIndex++;
+    });
+
+    // Draw global countdown if applicable
+    if (this.gamePhase === 'countdown') {
+      this.drawGlobalCountdown(ctx, fullWidth, fullHeight);
+    }
+
+    // Draw global finished screen
+    if (this.gamePhase === 'finished') {
+      this.drawFinishedScreen(ctx, fullWidth, fullHeight);
+    }
+  }
+
+  getViewports(playerCount, fullWidth, fullHeight) {
+    if (playerCount === 1) {
+      return [{ x: 0, y: 0, width: fullWidth, height: fullHeight }];
+    } else if (playerCount === 2) {
+      // Split horizontally (top/bottom)
+      const h = fullHeight / 2;
+      return [
+        { x: 0, y: 0, width: fullWidth, height: h },
+        { x: 0, y: h, width: fullWidth, height: h }
+      ];
+    } else {
+      // 4 quadrants for 3-4 players
+      const w = fullWidth / 2;
+      const h = fullHeight / 2;
+      return [
+        { x: 0, y: 0, width: w, height: h },
+        { x: w, y: 0, width: w, height: h },
+        { x: 0, y: h, width: w, height: h },
+        { x: w, y: h, width: w, height: h }
+      ];
+    }
+  }
+
+  drawPlayerView(ctx, player, vp) {
+    const width = vp.width;
+    const height = vp.height;
+
+    // Beautiful sky gradient (sunset/dusk feel)
+    const skyGrad = ctx.createLinearGradient(vp.x, vp.y, vp.x, vp.y + height * 0.48);
+    skyGrad.addColorStop(0, '#1a1a2e');
+    skyGrad.addColorStop(0.5, '#16213e');
+    skyGrad.addColorStop(0.8, '#0f3460');
+    skyGrad.addColorStop(1, '#e94560');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(vp.x, vp.y, width, height * 0.48);
+
+    // Sun/moon
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(vp.x + width * 0.8, vp.y + height * 0.15, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant mountains silhouette
+    ctx.fillStyle = '#1e1e3f';
+    ctx.beginPath();
+    ctx.moveTo(vp.x, vp.y + height * 0.48);
+    for (let i = 0; i <= width; i += 40) {
+      const mountainHeight = 20 + Math.sin(i * 0.02) * 15 + Math.sin(i * 0.05) * 10;
+      ctx.lineTo(vp.x + i, vp.y + height * 0.48 - mountainHeight);
+    }
+    ctx.lineTo(vp.x + width, vp.y + height * 0.48);
+    ctx.fill();
+
+    // Horizon line
+    const horizonY = vp.y + height * 0.48;
+    const roadHeight = height * 0.52;
+
+    // Get base segment and calculate curve accumulation
+    const baseSegmentIndex = Math.floor(player.z / this.segmentLength) % this.segments.length;
+
+    // Pre-calculate accumulated curves
+    const curveData = [];
+    let accumulatedCurve = 0;
+
+    for (let i = 0; i < 100; i++) {
+      const segIdx = (baseSegmentIndex + i) % this.segments.length;
+      const seg = this.segments[segIdx];
+      curveData.push({
+        curve: accumulatedCurve,
+        color: seg.color
+      });
+      accumulatedCurve += seg.curve * 0.03;
+    }
+
+    const camX = player.x;
+
+    // OPTIMIZED: Draw every 2 pixels instead of every pixel
+    const step = 2;
+    for (let y = 0; y < roadHeight; y += step) {
+      const screenY = horizonY + y;
+      const perspective = (y + 1) / roadHeight;
+
+      const zIndex = Math.floor((1 - perspective) * 60); // Reduced from 80
+      const data = curveData[Math.min(zIndex, curveData.length - 1)];
+
+      const roadW = perspective * width * 0.38;
+      const playerOffset = camX * perspective * width * 0.4;
+      const curveOffset = data.curve * (1 - perspective) * width * 1.5;
+      const centerX = vp.x + width / 2 - playerOffset + curveOffset;
+
+      const isLight = data.color === 'light';
+
+      // Grass (simplified colors)
+      ctx.fillStyle = isLight ? '#22c55e' : '#16a34a';
+      ctx.fillRect(vp.x, screenY, width, step);
+
+      // Road
+      ctx.fillStyle = isLight ? '#52525b' : '#3f3f46';
+      ctx.fillRect(centerX - roadW, screenY, roadW * 2, step);
+
+      // Rumble strips
+      const rumbleW = roadW * 0.1;
+      ctx.fillStyle = isLight ? '#ef4444' : '#fafafa';
+      ctx.fillRect(centerX - roadW - rumbleW, screenY, rumbleW, step);
+      ctx.fillRect(centerX + roadW, screenY, rumbleW, step);
+
+      // Center line (less frequent)
+      if (isLight) {
+        ctx.fillStyle = '#fafafa';
+        ctx.fillRect(centerX - 2, screenY, 4, step);
+      }
+
+      // Barriers
+      const barrierW = Math.max(3, 6 * perspective);
+      ctx.fillStyle = isLight ? '#3b82f6' : '#1d4ed8';
+      ctx.fillRect(centerX - roadW - rumbleW - barrierW - 2, screenY, barrierW, step);
+      ctx.fillRect(centerX + roadW + rumbleW + 2, screenY, barrierW, step);
+    }
+
+    // BIG visible start/finish line
+    const distToStart = player.z % this.trackLength;
+    if (distToStart < 600 || distToStart > this.trackLength - 300) {
+      // Draw a big banner
+      const bannerY = horizonY + roadHeight * 0.3;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(vp.x + width * 0.1, bannerY, width * 0.8, 8);
+      ctx.fillStyle = '#000000';
+      ctx.font = 'bold 14px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('START / FINISH', vp.x + width / 2, bannerY + 6);
+
+      // Checkered pattern on road
+      const lineY = horizonY + roadHeight * 0.85;
+      const lineW = width * 0.6;
+      const lineX = vp.x + width / 2 - lineW / 2;
+      const squareSize = lineW / 16;
+
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 16; col++) {
+          ctx.fillStyle = (row + col) % 2 === 0 ? '#ffffff' : '#1f2937';
+          ctx.fillRect(lineX + col * squareSize, lineY + row * 3, squareSize, 3);
+        }
+      }
+    }
+  }
+
+  drawSegmentWithPoints(ctx, vp, p1, p2, color, maxY) {
+    // Grass
+    ctx.fillStyle = this.trackColors.grass[color];
+    ctx.fillRect(vp.x, p2.y, vp.width, p1.y - p2.y);
+
+    // Road
+    this.drawPolygon(ctx,
+      p1.x - p1.w, p1.y,
+      p1.x + p1.w, p1.y,
+      p2.x + p2.w, p2.y,
+      p2.x - p2.w, p2.y,
+      this.trackColors.road[color]
+    );
+
+    // Rumble strips
+    const rumbleW1 = p1.w / 5;
+    const rumbleW2 = p2.w / 5;
+
+    this.drawPolygon(ctx,
+      p1.x - p1.w - rumbleW1, p1.y,
+      p1.x - p1.w, p1.y,
+      p2.x - p2.w, p2.y,
+      p2.x - p2.w - rumbleW2, p2.y,
+      this.trackColors.rumble[color]
+    );
+
+    this.drawPolygon(ctx,
+      p1.x + p1.w, p1.y,
+      p1.x + p1.w + rumbleW1, p1.y,
+      p2.x + p2.w + rumbleW2, p2.y,
+      p2.x + p2.w, p2.y,
+      this.trackColors.rumble[color]
+    );
+
+    // Barrier walls (visual) - positioned at 1.8x road width
+    const barrierScale = 1.8;
+    const barrierW1 = p1.w * barrierScale;
+    const barrierW2 = p2.w * barrierScale;
+    const barrierHeight1 = Math.max(2, p1.w / 8);
+    const barrierHeight2 = Math.max(1, p2.w / 8);
+
+    // Left barrier
+    ctx.fillStyle = color === 'light' ? '#dc2626' : '#991b1b';
+    this.drawPolygon(ctx,
+      p1.x - barrierW1 - 4, p1.y,
+      p1.x - barrierW1, p1.y,
+      p2.x - barrierW2, p2.y,
+      p2.x - barrierW2 - 2, p2.y,
+      ctx.fillStyle
+    );
+    // Barrier top highlight
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(p1.x - barrierW1 - 4, p1.y - barrierHeight1, 4, barrierHeight1);
+
+    // Right barrier
+    ctx.fillStyle = color === 'light' ? '#dc2626' : '#991b1b';
+    this.drawPolygon(ctx,
+      p1.x + barrierW1, p1.y,
+      p1.x + barrierW1 + 4, p1.y,
+      p2.x + barrierW2 + 2, p2.y,
+      p2.x + barrierW2, p2.y,
+      ctx.fillStyle
+    );
+    // Barrier top highlight
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(p1.x + barrierW1, p1.y - barrierHeight1, 4, barrierHeight1);
+
+    // Lane markings
+    if (color === 'light') {
+      const laneW1 = p1.w / 30;
+      const laneW2 = p2.w / 30;
+      this.drawPolygon(ctx,
+        p1.x - laneW1, p1.y,
+        p1.x + laneW1, p1.y,
+        p2.x + laneW2, p2.y,
+        p2.x - laneW2, p2.y,
+        this.trackColors.lane
+      );
+    }
+  }
+
+  drawOtherCars(ctx, viewingPlayer, vp) {
+    // Get other players sorted by distance (furthest first for correct overlapping)
+    const others = [];
+    this.players.forEach((other, deviceId) => {
+      if (other === viewingPlayer) return;
+
+      // Calculate relative position
+      let relZ = other.z - viewingPlayer.z;
+
+      // Handle track wrapping
+      if (relZ > this.trackLength / 2) relZ -= this.trackLength;
+      if (relZ < -this.trackLength / 2) relZ += this.trackLength;
+
+      // Only draw cars ahead within draw distance
+      if (relZ > 50 && relZ < this.drawDistance * this.segmentLength) {
+        others.push({ player: other, relZ, relX: other.x - viewingPlayer.x });
+      }
+    });
+
+    // Sort by distance (furthest first)
+    others.sort((a, b) => b.relZ - a.relZ);
+
+    // Draw each car
+    others.forEach(({ player, relZ, relX }) => {
+      const scale = this.cameraDepth / (relZ / this.segmentLength);
+      if (scale <= 0 || scale > 5) return;
+
+      const carWidth = 60 * scale;
+      const carHeight = 35 * scale;
+
+      // Calculate screen position
+      const screenX = vp.x + vp.width / 2 + relX * scale * vp.width * 0.3;
+      const screenY = vp.y + vp.height / 2 + (this.cameraHeight * scale * vp.height / 2000);
+
+      // Draw opponent car
+      ctx.save();
+      ctx.translate(screenX, screenY);
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(-carWidth / 2 + 2, 2, carWidth, carHeight / 3);
+
+      // Body
+      ctx.fillStyle = player.color;
+      ctx.fillRect(-carWidth / 2, -carHeight, carWidth, carHeight);
+
+      // Cockpit
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(-carWidth / 4, -carHeight + carHeight * 0.2, carWidth / 2, carHeight / 3);
+
+      // Nickname above car
+      if (scale > 0.3) {
+        ctx.fillStyle = '#fff';
+        ctx.font = `${Math.max(10, Math.floor(14 * scale))}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText(player.nickname, 0, -carHeight - 5);
+      }
+
+      ctx.restore();
+    });
+  }
+
+  drawPlayerCar(ctx, player, vp) {
+    const carWidth = 80;
+    const carHeight = 50;
+    const carX = vp.x + vp.width / 2;
+    const carY = vp.y + vp.height - carHeight - 20;
+
+    // Get steer value for tilt
+    const steer = player.gyroSteer !== 0 ? player.gyroSteer : player.dpadSteer;
+    const tilt = steer * 0.1;
+
+    ctx.save();
+    ctx.translate(carX, carY + carHeight);
+    ctx.rotate(tilt);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.fillRect(-carWidth / 2 + 5, 5, carWidth, carHeight / 3);
+
+    // Body
+    ctx.fillStyle = player.color;
+    ctx.fillRect(-carWidth / 2, -carHeight, carWidth, carHeight);
+
+    // Cockpit
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(-carWidth / 4, -carHeight + 10, carWidth / 2, carHeight / 3);
+
+    // Headlights
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-carWidth / 2 + 5, -carHeight + 5, 10, 5);
+    ctx.fillRect(carWidth / 2 - 15, -carHeight + 5, 10, 5);
+
+    // Wheels
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(-carWidth / 2 - 5, -15, 10, 20);
+    ctx.fillRect(carWidth / 2 - 5, -15, 10, 20);
+
+    ctx.restore();
+  }
+
+  drawPlayerHUD(ctx, player, vp, playerNum, totalPlayers) {
+    // HUD background
+    const hudHeight = totalPlayers > 2 ? 50 : 70;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(vp.x, vp.y, vp.width, hudHeight);
+
+    const fontSize = totalPlayers > 2 ? 14 : 18;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${fontSize}px monospace`;
+    ctx.textAlign = 'left';
+
+    // Player name with color indicator
+    ctx.fillStyle = player.color;
+    ctx.fillRect(vp.x + 10, vp.y + 8, 15, 15);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(player.nickname, vp.x + 32, vp.y + 20);
+
+    // Speed
+    const speedKmh = Math.floor(Math.abs(player.speed) * 2);
+    const isReversing = player.speed < 0;
+    ctx.fillStyle = isReversing ? '#ef4444' : '#10b981';
+    ctx.fillText(`${isReversing ? '◀' : ''}${speedKmh}km/h`, vp.x + 10, vp.y + (totalPlayers > 2 ? 42 : 48));
+
+    // Lap
+    ctx.fillStyle = '#fff';
+    const lap = Math.min(player.currentLap || 1, this.totalLaps);
+    ctx.textAlign = 'right';
+    ctx.fillText(`LAP ${lap}/${this.totalLaps}`, vp.x + vp.width - 10, vp.y + 20);
+
+    // Best lap time
+    if (player.bestLapTime) {
+      ctx.fillStyle = '#a855f7';
+      ctx.fillText(`BEST: ${this.formatTime(player.bestLapTime)}`, vp.x + vp.width - 10, vp.y + (totalPlayers > 2 ? 42 : 48));
+    }
+
+    // Current lap time (center)
+    if (this.gamePhase === 'racing' && player.currentLapStart) {
+      const currentTime = performance.now() - player.currentLapStart;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = `bold ${fontSize + 4}px monospace`;
+      ctx.fillText(this.formatTime(currentTime), vp.x + vp.width / 2, vp.y + (totalPlayers > 2 ? 35 : 40));
+    }
+
+    // Finished indicator
+    if (player.finished) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.fillRect(vp.x, vp.y + vp.height / 2 - 30, vp.width, 60);
+      ctx.fillStyle = '#10b981';
+      ctx.font = 'bold 24px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🏁 ${player.finishPosition}${player.finishPosition === 1 ? 'er' : 'ème'}!`, vp.x + vp.width / 2, vp.y + vp.height / 2 + 8);
+    }
+  }
+
+  drawGlobalCountdown(ctx, width, height) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.font = 'bold 120px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(this.countdown > 0 ? this.countdown.toString() : 'GO!', width / 2, height / 2 + 40);
+  }
+
+  drawFinishedScreen(ctx, width, height) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 48px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('COURSE TERMINÉE!', width / 2, height / 2 - 80);
+
+    // Show rankings
+    const sorted = Array.from(this.players.values())
+      .sort((a, b) => (a.finishPosition || 99) - (b.finishPosition || 99));
+
+    let y = height / 2 - 20;
+    sorted.forEach((p, i) => {
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+      ctx.fillStyle = p.color;
+      ctx.font = 'bold 28px monospace';
+      ctx.fillText(`${medal} ${p.nickname}`, width / 2 - 150, y);
+
+      ctx.fillStyle = '#a855f7';
+      ctx.font = '24px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`Best: ${this.formatTime(p.bestLapTime)}`, width / 2 + 200, y);
+      ctx.textAlign = 'center';
+
+      y += 40;
+    });
+  }
+
+  drawPolygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x3, y3);
+    ctx.lineTo(x4, y4);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  formatTime(ms) {
+    if (!ms) return '--:--.---';
+    const minutes = Math.floor(ms / 60000);
+    const seconds = Math.floor((ms % 60000) / 1000);
+    const millis = Math.floor(ms % 1000);
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${millis.toString().padStart(3, '0')}`;
+  }
+
+  gameLoop() {
+    if (!this.running) return;
+
+    const now = performance.now();
+    const dt = Math.min((now - this.lastTime) / 1000, 0.1);
+    this.lastTime = now;
+
+    this.update(dt);
+    this.draw();
+
+    requestAnimationFrame(() => this.gameLoop());
+  }
+}
+
 const STATE_NAMES = {
   [GameState.LOBBY]: 'Lobby',
   [GameState.PLAYING]: 'En jeu',
@@ -852,10 +1803,16 @@ class ScreenApp {
   constructor() {
     this.socket = null;
     this.roomCode = null;
+    this.sessionToken = null;
     this.players = new Map();
     this.currentState = GameState.LOBBY;
     this.selectedGame = null;
     this.currentGame = null; // Active game instance
+
+    // Connection state
+    this.connectionStatus = 'disconnected';
+    this.reconnecting = false;
+    this.pingInterval = null;
 
     // Game catalog
     this.games = [
@@ -896,10 +1853,10 @@ class ScreenApp {
       },
       {
         id: 'racing',
-        title: 'Course',
+        title: 'Gyro Racing',
         icon: '🏎️',
-        players: '2-4 joueurs',
-        status: 'coming-soon'
+        players: '1-4 joueurs (Gyroscope)',
+        status: 'available'
       }
     ];
 
@@ -928,21 +1885,139 @@ class ScreenApp {
     this.log('Initialisation du Screen...');
     this.updateStatus('Connexion au serveur...');
 
+    // Load stored session
+    this.loadStoredSession();
+
     // Connect to Socket.IO server
-    this.socket = io();
+    this.socket = io({
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000
+    });
 
     this.setupSocketHandlers();
     this.joinAsScreen();
   }
 
+  // Load stored session from localStorage
+  loadStoredSession() {
+    try {
+      const stored = localStorage.getItem('airconsole_screen_session');
+      if (stored) {
+        const session = JSON.parse(stored);
+        // Check if session is not too old (max 1 hour)
+        if (Date.now() - session.timestamp < 60 * 60 * 1000) {
+          this.sessionToken = session.token;
+          this.roomCode = session.roomCode;
+          this.log(`Session trouvée: ${session.roomCode}`);
+        } else {
+          this.clearStoredSession();
+        }
+      }
+    } catch (e) {
+      this.clearStoredSession();
+    }
+  }
+
+  // Save session to localStorage
+  saveSession() {
+    if (this.sessionToken && this.roomCode) {
+      localStorage.setItem('airconsole_screen_session', JSON.stringify({
+        token: this.sessionToken,
+        roomCode: this.roomCode,
+        timestamp: Date.now()
+      }));
+    }
+  }
+
+  // Clear stored session
+  clearStoredSession() {
+    localStorage.removeItem('airconsole_screen_session');
+    this.sessionToken = null;
+  }
+
+  // Start ping/keep-alive
+  startPing() {
+    if (this.pingInterval) return;
+    this.pingInterval = setInterval(() => {
+      if (this.socket.connected) {
+        this.socket.emit('ping', () => {});
+      }
+    }, 15000);
+  }
+
+  // Stop ping
+  stopPing() {
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
+  }
+
+  // Update connection status indicator
+  updateConnectionIndicator() {
+    let indicator = document.getElementById('screen-connection-indicator');
+    if (!indicator) {
+      indicator = document.createElement('div');
+      indicator.id = 'screen-connection-indicator';
+      indicator.style.cssText = `
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        padding: 8px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: bold;
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-family: system-ui, sans-serif;
+      `;
+      document.body.appendChild(indicator);
+    }
+
+    const statusConfig = {
+      connected: { color: '#10b981', bg: 'rgba(16, 185, 129, 0.2)', text: '●', label: 'En ligne' },
+      disconnected: { color: '#ef4444', bg: 'rgba(239, 68, 68, 0.2)', text: '●', label: 'Hors ligne' },
+      reconnecting: { color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.2)', text: '◌', label: 'Reconnexion...' }
+    };
+
+    const status = statusConfig[this.connectionStatus] || statusConfig.disconnected;
+    indicator.style.background = status.bg;
+    indicator.style.color = status.color;
+    indicator.style.border = `1px solid ${status.color}`;
+    indicator.innerHTML = `<span style="font-size: 16px;">${status.text}</span> ${status.label}`;
+  }
+
   setupSocketHandlers() {
     this.socket.on('connect', () => {
       this.log('✅ Connecté au serveur');
+      this.connectionStatus = 'connected';
+      this.updateConnectionIndicator();
     });
 
-    this.socket.on('disconnect', () => {
-      this.log('❌ Déconnecté du serveur');
+    this.socket.on('disconnect', (reason) => {
+      this.log(`❌ Déconnecté du serveur: ${reason}`);
+      this.connectionStatus = 'disconnected';
+      this.updateConnectionIndicator();
       this.updateStatus('❌ Déconnecté - Reconnexion...');
+      this.stopPing();
+    });
+
+    this.socket.on('reconnect_attempt', (attemptNumber) => {
+      this.log(`🔄 Tentative de reconnexion ${attemptNumber}...`);
+      this.connectionStatus = 'reconnecting';
+      this.updateConnectionIndicator();
+    });
+
+    this.socket.on('reconnect', () => {
+      this.log('✅ Reconnecté!');
+      this.connectionStatus = 'connected';
+      this.updateConnectionIndicator();
+      // Re-join the room with session token
+      this.joinAsScreen();
     });
 
     // Player events
@@ -950,8 +2025,28 @@ class ScreenApp {
       this.onPlayerConnect(playerData);
     });
 
-    this.socket.on('player:disconnected', (deviceId) => {
-      this.onPlayerDisconnect(deviceId);
+    this.socket.on('player:disconnected', (data) => {
+      // Handle both old format (deviceId) and new format ({deviceId, temporary})
+      const deviceId = data?.deviceId || data;
+      const temporary = data?.temporary || false;
+      this.onPlayerDisconnect(deviceId, temporary, data?.reconnectWindow);
+    });
+
+    this.socket.on('player:reconnected', ({ deviceId, nickname }) => {
+      this.log(`🔄 Joueur reconnecté: ${nickname}`);
+      const player = this.players.get(deviceId);
+      if (player) {
+        player.connected = true;
+        this.updatePlayersList();
+        this.showNotification(`${nickname} s'est reconnecté!`, 'success');
+      }
+    });
+
+    this.socket.on('player:removed', ({ deviceId, nickname }) => {
+      this.log(`❌ Joueur retiré: ${nickname}`);
+      this.players.delete(deviceId);
+      this.updatePlayersList();
+      this.showNotification(`${nickname} a quitté la partie`, 'warning');
     });
 
     this.socket.on('player:ready', ({ deviceId, ready }) => {
@@ -964,26 +2059,110 @@ class ScreenApp {
     });
   }
 
+  // Show notification toast
+  showNotification(message, type = 'info') {
+    // Add animation styles if not present
+    if (!document.getElementById('notification-styles')) {
+      const style = document.createElement('style');
+      style.id = 'notification-styles';
+      style.textContent = `
+        @keyframes slideUp {
+          from { transform: translateX(-50%) translateY(100px); opacity: 0; }
+          to { transform: translateX(-50%) translateY(0); opacity: 1; }
+        }
+        @keyframes slideDown {
+          from { transform: translateX(-50%) translateY(0); opacity: 1; }
+          to { transform: translateX(-50%) translateY(100px); opacity: 0; }
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    const notification = document.createElement('div');
+    notification.className = 'notification';
+
+    const colors = {
+      success: { bg: 'rgba(16, 185, 129, 0.9)', border: '#10b981' },
+      warning: { bg: 'rgba(245, 158, 11, 0.9)', border: '#f59e0b' },
+      error: { bg: 'rgba(239, 68, 68, 0.9)', border: '#ef4444' },
+      info: { bg: 'rgba(59, 130, 246, 0.9)', border: '#3b82f6' }
+    };
+
+    const color = colors[type] || colors.info;
+
+    notification.style.cssText = `
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 24px;
+      background: ${color.bg};
+      border: 2px solid ${color.border};
+      border-radius: 8px;
+      color: white;
+      font-weight: bold;
+      font-family: system-ui, sans-serif;
+      z-index: 10001;
+      animation: slideUp 0.3s ease;
+    `;
+    notification.textContent = message;
+    document.body.appendChild(notification);
+
+    setTimeout(() => {
+      notification.style.animation = 'slideDown 0.3s ease';
+      setTimeout(() => notification.remove(), 300);
+    }, 3000);
+  }
+
   joinAsScreen() {
-    this.socket.emit('screen:join', (response) => {
+    // Send session token if we have one (for reconnection)
+    const joinData = this.sessionToken ? { sessionToken: this.sessionToken } : {};
+
+    this.socket.emit('screen:join', joinData, (response) => {
       if (response.error) {
         this.log(`❌ Erreur: ${response.error}`);
         this.updateStatus(`❌ ${response.error}`);
+        this.clearStoredSession();
         return;
       }
 
       this.roomCode = response.roomCode;
-      this.log(`✅ Room créée: ${this.roomCode}`);
+      this.sessionToken = response.sessionToken;
+      this.saveSession();
+      this.startPing();
+
+      if (response.reconnected) {
+        this.log(`✅ Reconnecté à la room: ${this.roomCode}`);
+        this.showNotification('Reconnecté à la salle!', 'success');
+
+        // Restore players from response
+        this.players.clear();
+        if (response.controllers) {
+          response.controllers.forEach(player => {
+            this.players.set(player.deviceId, player);
+          });
+        }
+        this.updatePlayersList();
+
+        // Restore game state if needed
+        if (response.gameState !== undefined) {
+          this.currentState = response.gameState;
+        }
+      } else {
+        this.log(`✅ Room créée: ${this.roomCode}`);
+      }
 
       // Show room code
       document.getElementById('code-display').textContent = this.roomCode;
       document.getElementById('room-code').style.display = 'block';
 
-      // Start in lobby
-      this.transitionToState(GameState.LOBBY);
+      // Start in lobby if not already in a different state
+      if (this.currentState === GameState.LOBBY || !response.reconnected) {
+        this.transitionToState(GameState.LOBBY);
+      }
 
-      // Add already connected controllers
-      if (response.controllers) {
+      // Add already connected controllers (for new rooms)
+      if (response.controllers && !response.reconnected) {
         response.controllers.forEach(player => this.onPlayerConnect(player));
       }
     });
@@ -1064,6 +2243,9 @@ class ScreenApp {
         case 'space-invaders':
           this.startSpaceInvaders();
           break;
+        case 'racing':
+          this.startRacing();
+          break;
         default:
           this.log(`⚠️ Jeu ${this.selectedGame.id} non implémenté`);
       }
@@ -1121,6 +2303,28 @@ class ScreenApp {
     this.log('👾 Space Invaders démarré!');
   }
 
+  startRacing() {
+    const canvas = document.getElementById('game-canvas');
+    this.currentGame = new RacingGame(canvas, (result) => {
+      this.handleGameOver(result);
+    });
+
+    // Add all players to game
+    this.players.forEach(player => {
+      this.currentGame.addPlayer(player.deviceId, player.nickname, player.color);
+    });
+
+    // Notify controllers to enable gyroscope
+    this.broadcast({
+      type: 'enable_gyro',
+      game: 'racing'
+    });
+
+    // Start game
+    this.currentGame.start();
+    this.log('🏎️ Gyro Racing démarré!');
+  }
+
   exitGame() {
     this.log('Fin du jeu');
   }
@@ -1161,24 +2365,34 @@ class ScreenApp {
   /**
    * Player Management: Disconnect
    */
-  onPlayerDisconnect(deviceId) {
+  onPlayerDisconnect(deviceId, temporary = false, reconnectWindow = 30) {
     const player = this.players.get(deviceId);
     if (!player) return;
 
-    this.log(`❌ ${player.nickname} déconnecté`);
-    this.players.delete(deviceId);
-    this.playerPositions.delete(deviceId);
+    if (temporary) {
+      // Temporary disconnect - mark player as disconnected but don't remove
+      this.log(`⚠️ ${player.nickname} déconnecté temporairement (${reconnectWindow}s pour reconnecter)`);
+      player.connected = false;
+      player.disconnectedAt = Date.now();
+      this.showNotification(`${player.nickname} s'est déconnecté (${reconnectWindow}s)`, 'warning');
+      this.updatePlayersList();
+    } else {
+      // Permanent disconnect - remove player
+      this.log(`❌ ${player.nickname} déconnecté`);
+      this.players.delete(deviceId);
+      this.playerPositions.delete(deviceId);
 
-    // If in game and someone leaves, return to lobby
-    if (this.currentState === GameState.PLAYING) {
-      this.log('Joueur parti pendant le jeu - retour au lobby');
-      this.transitionToState(GameState.LOBBY);
+      // If in game and someone leaves, return to lobby
+      if (this.currentState === GameState.PLAYING) {
+        this.log('Joueur parti pendant le jeu - retour au lobby');
+        this.transitionToState(GameState.LOBBY);
+      }
+
+      this.updatePlayersList();
+      this.updateGameCatalogCursors();
+      this.checkStartGame();
+      this.sendPlayerListToAll();
     }
-
-    this.updatePlayersList();
-    this.updateGameCatalogCursors();
-    this.checkStartGame();
-    this.sendPlayerListToAll();
   }
 
   /**
@@ -1530,8 +2744,11 @@ class ScreenApp {
     const countEl = document.getElementById('player-count');
     const listEl = document.getElementById('players-list');
 
+    // Count only connected players
+    const connectedCount = Array.from(this.players.values()).filter(p => p.connected !== false).length;
+
     if (countEl) {
-      countEl.textContent = `${this.players.size}`;
+      countEl.textContent = `${connectedCount}/${this.players.size}`;
     }
 
     if (!listEl) return;
@@ -1545,18 +2762,26 @@ class ScreenApp {
       `;
     } else {
       listEl.innerHTML = Array.from(this.players.values())
-        .map(player => `
-          <div class="player">
-            <div class="player-color" style="background: ${player.color}"></div>
-            <div style="flex: 1;">
-              <strong>${player.nickname}</strong>
-              <div style="font-size: 0.85rem; opacity: 0.8;">
-                ${player.totalScore || 0} pts • ${player.gamesPlayed || 0} parties • ${player.wins || 0} 👑
+        .map(player => {
+          const isDisconnected = player.connected === false;
+          const disconnectStyle = isDisconnected ? 'opacity: 0.5; filter: grayscale(50%);' : '';
+          const statusText = isDisconnected
+            ? '<span style="color: #f59e0b;">⚠ Reconnexion...</span>'
+            : (player.ready ? '<span style="color: #10b981;">✓ Prêt</span>' : '<span style="opacity: 0.5;">En attente</span>');
+
+          return `
+            <div class="player" style="${disconnectStyle}">
+              <div class="player-color" style="background: ${player.color}"></div>
+              <div style="flex: 1;">
+                <strong>${player.nickname}</strong>
+                <div style="font-size: 0.85rem; opacity: 0.8;">
+                  ${player.totalScore || 0} pts • ${player.gamesPlayed || 0} parties • ${player.wins || 0} 👑
+                </div>
               </div>
+              ${statusText}
             </div>
-            ${player.ready ? '<span style="color: #10b981;">✓ Prêt</span>' : '<span style="opacity: 0.5;">En attente</span>'}
-          </div>
-        `)
+          `;
+        })
         .join('');
     }
   }

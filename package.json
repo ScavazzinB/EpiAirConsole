@@ -4,7 +4,7 @@
   "description": "AirConsole adaptation with multiplayer mini-games",
   "main": "src/server/index.ts",
   "scripts": {
-    "dev": "npm run copy:controller && concurrently \"npm run dev:client\" \"npm run dev:server\"",
+    "dev": "npm run dev:client",
     "dev:client": "npm run copy:controller && webpack serve --mode development --config webpack.config.js",
     "dev:server": "nodemon --watch src/server --exec ts-node src/server/index.ts",
     "build": "npm run copy:controller && webpack --mode production",
